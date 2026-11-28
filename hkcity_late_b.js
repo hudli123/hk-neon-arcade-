@@ -4227,7 +4227,7 @@ window.COPCAR = (() => {
     D.stillT += dt; door(c, _dp);
     // 冇警察喺附近：派（freefight.js 揸車時唔派人；停咗車 = 佢哋行埋嚟）
     let alive = 0, best = -1, bd = 3.2; for (let i = 0; i < N; i++) if (S.alive[i]) { alive++; if (S.st[i] < 4 && S.y[i] < 0.3) { const d = Math.hypot(S.x[i] - _dp.x, S.z[i] - _dp.z); if (d < bd) { bd = d; best = i; } } }
-    if (D.stillT > 1.2 && (D.spawnT -= dt) <= 0 && alive < Math.min(2 + FF.stars, 6)) { D.spawnT = 2; spawnNear(A, c.x, c.z, 2, 12, 20); }
+    if (!FF.F.net && D.stillT > 1.2 && (D.spawnT -= dt) <= 0 && alive < Math.min(2 + FF.stars, 6)) { D.spawnT = 2; spawnNear(A, c.x, c.z, 2, 12, 20); }
     if (D.stillT > 1.5 && (D.callT = (D.callT || 0) - dt) <= 0) {   // 有人報警：你停咗喺呢度 → 警察嚟呢度搵（唔係去你之前最後出現嘅位）
       D.callT = 1; FF.F.lastX = c.x; FF.F.lastZ = c.z;
       for (let i = 0; i < N; i++) if (S.alive[i] && !S.eng[i] && Math.hypot(S.x[i] - c.x, S.z[i] - c.z) > 5) { S.hx[i] = _dp.x + rand(-2, 2); S.hz[i] = _dp.z + rand(-2, 2); }
