@@ -5838,7 +5838,7 @@ body.open #nchat{top:50px}
     const [k, a1, a2, a3, a4, a5] = v;
     if (k === 'a') { if (a1 !== me) remoteAct(a1, a2); }
     else if (k === 'h') { const e = E.get(a1); if (e && a2 !== me) hitFx(e, a4 / 100, a5 / 100); }
-    else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (puppetOurs() && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); else releaseAll(); release(e); E.delete(e.id); } }
+    else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (puppetOurs() && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); else if (!puppetOurs()) releaseAll(); release(e); E.delete(e.id); } }
     else if (k === '$') { if (a1 === me && window.FREEFIGHT && FREEFIGHT.pay) FREEFIGHT.pay(a2); }
     else if (k === 'hu') {
       if (a1 !== me) { remoteAct(a1, 'hu'); return; }
