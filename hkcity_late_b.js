@@ -5786,8 +5786,11 @@ body.open #nchat{top:50px}
   }
   const api0 = () => (window.BRAWL && BRAWL.api) || null;
   function release(e) { if (e.slot >= 0 && slotE[e.slot] === e) slotE[e.slot] = null; e.slot = -1; }
+  function releaseAll() { for (const e of E.values()) release(e); }   // HOOK.puppet 唔再係我哋嗰陣：slotE 淨係指向廢格（GAME.start 重用咗），唔好郁 S
+  const puppetOurs = () => { const A = api0(); return !!A && A.HOOK.puppet === puppet; };
   function removeE(e, poof) {
     const A = api0(), i = e.slot;
+    if (!puppetOurs()) { releaseAll(); release(e); E.delete(e.id); return; }
     if (A && i >= 0 && slotE[i] === e && A.S.alive[i]) {
       if (poof && A.ROOT.visible) for (let k = 0; k < 10; k++) A.emit(A.S.x[i], 0.3 + Math.random() * 1.5, A.S.z[i], Math.random() * 4 - 2, Math.random() * 2, Math.random() * 4 - 2, 0.3 + Math.random() * 0.3, 1 + Math.random() * 0.6, 0x8a8f99, -1, 2);
       A.S.alive[i] = 0;
@@ -5801,9 +5804,12 @@ body.open #nchat{top:50px}
     return -1;
   }
   const lastB = (b) => b[b.length - 1];
+  let lastPuppetT = 0;
   function puppet(dt) {   // storm_engine stepSoldiers（HOOK.puppet）每格叫：將伺服器警察寫入 S
     const A = api0(); if (!A || clockOff === null) return;
-    const S = A.S, rt = performance.now() + clockOff - DELAY, solid = window.OPEN && OPEN.solid;
+    const pn = performance.now(); if (pn - lastPuppetT > 400) releaseAll();   // 唔郁咗一排先叫返：啲格可能俾 GAME.start 重用咗，全部對應作廢
+    lastPuppetT = pn;
+    const S = A.S, rt = pn + clockOff - DELAY, solid = window.OPEN && OPEN.solid;
     for (const e of E.values()) {
       const i = slotFor(e, S); if (i < 0) continue;
       const b = e.buf; if (!b.length) continue;
@@ -5832,7 +5838,7 @@ body.open #nchat{top:50px}
     const [k, a1, a2, a3, a4, a5] = v;
     if (k === 'a') { if (a1 !== me) remoteAct(a1, a2); }
     else if (k === 'h') { const e = E.get(a1); if (e && a2 !== me) hitFx(e, a4 / 100, a5 / 100); }
-    else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (A && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); release(e); E.delete(e.id); } }
+    else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (puppetOurs() && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); else releaseAll(); release(e); E.delete(e.id); } }
     else if (k === '$') { if (a1 === me && window.FREEFIGHT && FREEFIGHT.pay) FREEFIGHT.pay(a2); }
     else if (k === 'hu') {
       if (a1 !== me) { remoteAct(a1, 'hu'); return; }
