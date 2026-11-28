@@ -3197,7 +3197,9 @@ const PEOPLE = (() => {
 
 // ---------- 鏡頭：航拍 / 落街行 ----------
 const cam = { mode: 'fly', tx: 30, tz: 900, yaw: Math.PI, pitch: 0.55, dist: 520, wx: 0, wz: 0, wyaw: Math.PI, wpitch: 0 };
+window.HKC_CAM = cam;
 const keys = {}; addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; }); addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+window.HKC_KEYS = keys;
 const ptrs = new Map(); let pinch0 = 0, stickId = null, stickO = null; const IN = { mx: 0, my: 0 };
 addEventListener('pointerdown', (e) => {
   if (cam.mode === 'race' || e.target.closest('button')) return;
