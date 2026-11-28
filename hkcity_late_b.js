@@ -3090,7 +3090,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
   $('oui').insertAdjacentHTML('beforeend', '<div class="ob" id="obA">打</div><div id="ffpay"></div>');
 
   const F = { heat: 0, on: false, fight: false, seen: false, unseenT: 0, lastX: 0, lastZ: 0, calmT: 0, spawnT: 0, seeT: 0, down: 0, fee: 0,
-    ease: null, kos: 0, pay: 0, civ: 0, s0: 0, warmMs: -1, told: 0, gyC: new Map() };
+    ease: null, kos: 0, pay: 0, civ: 0, s0: 0, warmMs: -1, told: 0, gyC: new Map(), net: null };
   // 打鬥鏡頭：風暴係後 9 米（直向手機 ×1.35）高 6.4 米；隨街打喺窄街、簷篷（3.5–5 米）下面 → 後 6.3 米（直向 7.3）、高 3.3 米（v39-C GPU 測試：直向手機原本成個鏡頭入咗樓）
   const CAMH = 3.3, camK = () => (innerWidth < innerHeight ? 0.6 : 0.7), camDist = () => 9 * (innerWidth < innerHeight ? 1.35 : 1) * camK();
   const FREE_M = { alive: [0, 0], dmg: 1, slots: 3, mus: 1, bossHp: 1 };   // MAX_ALIVE 0 → engine 自己唔出兵；幫會由呢度派
@@ -3149,6 +3149,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
   function begin() {
     if (F.on) return; ensure();
     const H = A.HOOK, O = OPEN.hero; H.free = H.quiet = true; H.solid = solidFn; H.gy = gyFn; H.camK = camK(); H.camH = CAMH;
+    if (F.net) { H.puppet = F.net.puppet; H.act = F.net.act; }
     if (heroLight) heroLight.visible = false;
     A.setMission(FREE_M); A.setTarget(1e9); A.setArena(O.x, O.z, 120, [], cam.wyaw - Math.PI);
     A.GAME.start(); A.hero.visible = false; A.ROOT.visible = true;
@@ -3157,7 +3158,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
   function end(silent) {
     if (!F.on) { F.heat = 0; return; }
     if (F.fight) stanceOff(true);
-    BRAWL.stop(); const H = A.HOOK; H.free = H.quiet = false; H.solid = H.gy = null; H.camK = H.camH = 0;
+    BRAWL.stop(); const H = A.HOOK; H.free = H.quiet = false; H.solid = H.gy = null; H.camK = H.camH = 0; H.puppet = H.act = null;
     if (heroLight) heroLight.visible = true;
     document.body.classList.remove('ff', 'ff-fight'); F.on = false; F.heat = 0; F.seen = false; TRAFFIC.fighters = null;
     F.peak = 0;   // v41（BG「delete the pop up words」）：★ 變化唔再彈大字，淨係睇 ★ HUD
@@ -3213,6 +3214,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
     return n;
   }
   function crime(x, z, amt) {
+    if (F.net) { F.net.civ(x, z); F.seen = true; loadCops(); return; }
     const s0 = stars(); F.heat = Math.min(5, Math.max(F.heat + amt, 1)); F.lastX = x; F.lastZ = z; F.seen = true; F.unseenT = -4;   // 犯事之後至少 7 秒先開始散
     const s = stars(); if (s > s0) announce(s, s0);
     loadCops();
@@ -3323,6 +3325,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
     }
     const showA = OPEN.active && !OPEN.inCar && !libIn(); if (showA !== F.showA) { F.showA = showA; $('obA').style.visibility = showA ? '' : 'hidden'; }   // 手機「打」：揸車 / 圖書館入面收埋
     if (OPEN.active) warmStorm(dt);
+    if (F.net) { netTick(dt); return; }
     if (!F.on) { F.heat = 0; return; }
     if (!OPEN.active || cam.mode === 'storm' || cam.mode === 'fly' || cam.mode === 'walk' || cam.mode === 'race') { end(true); return; }
     if (F.down > 0) { if ((F.down -= dt) <= 0) wakeUp(); return; }
@@ -3382,6 +3385,26 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
     if (s2 === 0 && n === 0 && !F.fight && P.hp >= P.max) end();
     { const FL = F.fl || (F.fl = []), FO = F.flo || (F.flo = []); FL.length = 0;   // v41：畀街車知邊個警察企喺度（src.html TRAFFIC：停低 / 撞開）
       if (F.on) for (let i = 0; i < N; i++) if (S.alive[i] && S.st[i] < 5 && S.y[i] < 0.5) { const o = FO[i] || (FO[i] = { i }); o.x = S.x[i]; o.z = S.z[i]; FL.push(o); }
+      TRAFFIC.fighters = FL.length ? FL : null; }
+    drawMap();
+  }
+  function netTick(dt) {
+    const N = F.net; F.heat = N.heat(); F.seen = N.seen();
+    const street = OPEN.active && (cam.mode === 'open' || cam.mode === 'brawl');
+    if (!F.on) { if (!street || !N.want()) return; begin(); if (N.cops()) loadCops(); }
+    if (!street) { end(true); F.heat = N.heat(); return; }
+    if (F.down > 0) { if ((F.down -= dt) <= 0) wakeUp(); return; }
+    const P = A.player, T = target(), S = A.S, NN = S.alive.length, hp = N.hp();
+    if (hp !== null) P.hp = hp;
+    if (!F.fight) {
+      P.x = T.x; P.z = T.z; P.inv = 9; A.setArena(T.x, T.z, 120, [], 0);
+      A.stepBg(dt);
+      if (!OPEN.inCar && canAuto()) for (let i = 0; i < NN; i++) if (S.alive[i] && S.eng[i] && N.mine(i) && Math.hypot(S.x[i] - T.x, S.z[i] - T.z) < 4.5) { stanceOn(false); break; }
+      const hb = $('ag-hpb'); if (hb) hb.firstElementChild.style.width = (P.hp / P.max * 100) + '%';
+    }
+    if (!N.want() && !F.fight && !alive()) { end(); return; }
+    { const FL = F.fl || (F.fl = []), FO = F.flo || (F.flo = []); FL.length = 0;
+      for (let i = 0; i < NN; i++) if (S.alive[i] && S.st[i] < 5 && S.y[i] < 0.5) { const o = FO[i] || (FO[i] = { i }); o.x = S.x[i]; o.z = S.z[i]; FL.push(o); }
       TRAFFIC.fighters = FL.length ? FL : null; }
     drawMap();
   }
@@ -3451,6 +3474,8 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
     noMetro: () => big(`惡名 ${'★'.repeat(stars())} 未散，閘口有人睇住，入唔到站！`, '#ff6a5a'),
     get api() { return A; }, F, alive, end,
     wanted(x, z, amt) { if (!OPEN.active) return; begin(); crime(x, z, amt); },   // v50：揸車撞 KO 途人（open.js）→ 開 session + 加 ★
+    ko: () => { if (F.net && !F.on) begin(); knockedOut(); },
+    pay: (v) => { OPEN.addMoney(v); F.pay += v; F.kos++; payPop(v); if (A && A.SND.ctx) A.SND.pickup(); },
   };
 })();
 ;
@@ -3917,7 +3942,7 @@ window.BRK = (() => {
     const A = window.BRAWL && BRAWL.api, P = me(), foodCan = P && A && !(cam.mode === 'open' && OPEN.inCar), cnt = [0, 0, 0, 0];
     for (let i = FL.length - 1; i >= 0; i--) { const f = FL[i]; f.t += dt;
       if (foodCan && Math.hypot(P.x - f.x, P.z - f.z) < 1.3 && A.player.hp < A.player.max) {   // 執到：回血（滿血就留喺度）
-        const F = FOOD[f.k], got = Math.min(F.hp, A.player.max - A.player.hp); A.player.hp += got; if (A.SND.ctx) A.SND.pickup(); pop(`${F.e} ${F.n} +${Math.round(got)} 體力`); FL.splice(i, 1); continue; }
+        const F = FOOD[f.k], got = Math.min(F.hp, A.player.max - A.player.hp); A.player.hp += got; if (got > 0 && window.NET && NET.heal) NET.heal(got); if (A.SND.ctx) A.SND.pickup(); pop(`${F.e} ${F.n} +${Math.round(got)} 體力`); FL.splice(i, 1); continue; }
       if (f.t > FOOD_LIFE) FL.splice(i, 1); }
     const halo = HALO; let n = 0;
     for (const f of FL) { const F = FOOD[f.k], blink = f.t > FOOD_LIFE - 5 && Math.floor(f.t * 6) % 2, y = f.y + 0.55 + 0.12 * Math.sin(GAME.t * 3 + f.ph);
@@ -4114,7 +4139,7 @@ body.touch.ff-fight.vend-near #obE{display:flex!important;bottom:124px}   /* 手
     if (OPEN.money < dk.p) { S.last = { k, ok: false, why: 'money' }; pop(`💸 唔夠錢：${dk.n} 要 $${dk.p}，你得 $${OPEN.money}`, '#ff8a6a'); if (snd) snd.tone(150, 0.18, 'square', 0.06, 0.8); draw(); return false; }
     if (!h && !m) { S.last = { k, ok: false, why: 'full' }; pop(inSession() ? `${dk.e} 而家唔使飲住（${dk.hp && !dk.mu ? '體力' : dk.mu && !dk.hp ? '無雙' : '體力同無雙'}已經滿）` : `${dk.e} 冇 ★ 時體力本身已經滿${dk.mu ? '・無雙都儲滿咗' : ''}`, '#ffd23f'); if (snd) snd.tone(300, 0.1, 'triangle', 0.05); draw(); return false; }
     OPEN.addMoney(-dk.p); S.bought++; S.spent += dk.p; S.cd = 0.8;
-    if (inSession()) { const P = a.player; P.hp += h; P.musou = Math.min(100, P.musou + m);
+    if (inSession()) { const P = a.player; P.hp += h; if (h > 0 && window.NET && NET.heal) NET.heal(h); P.musou = Math.min(100, P.musou + m);
       const hb = $('ag-hpb'), mb = $('ag-msb'); if (hb) hb.firstElementChild.style.width = (P.hp / P.max * 100) + '%'; if (mb) { mb.firstElementChild.style.width = P.musou + '%'; mb.classList.toggle('full', P.musou >= 100); } }
     else { S.bank = Math.min(100, S.bank + m); saveBank(); }
     S.last = { k, ok: true, hp: h, mu: m, price: dk.p, session: inSession(), bank: S.bank };
@@ -4202,7 +4227,7 @@ window.COPCAR = (() => {
     D.stillT += dt; door(c, _dp);
     // 冇警察喺附近：派（freefight.js 揸車時唔派人；停咗車 = 佢哋行埋嚟）
     let alive = 0, best = -1, bd = 3.2; for (let i = 0; i < N; i++) if (S.alive[i]) { alive++; if (S.st[i] < 4 && S.y[i] < 0.3) { const d = Math.hypot(S.x[i] - _dp.x, S.z[i] - _dp.z); if (d < bd) { bd = d; best = i; } } }
-    if (D.stillT > 1.2 && (D.spawnT -= dt) <= 0 && alive < Math.min(2 + FF.stars, 6)) { D.spawnT = 2; spawnNear(A, c.x, c.z, 2, 12, 20); }
+    if (!FF.F.net && D.stillT > 1.2 && (D.spawnT -= dt) <= 0 && alive < Math.min(2 + FF.stars, 6)) { D.spawnT = 2; spawnNear(A, c.x, c.z, 2, 12, 20); }
     if (D.stillT > 1.5 && (D.callT = (D.callT || 0) - dt) <= 0) {   // 有人報警：你停咗喺呢度 → 警察嚟呢度搵（唔係去你之前最後出現嘅位）
       D.callT = 1; FF.F.lastX = c.x; FF.F.lastZ = c.z;
       for (let i = 0; i < N; i++) if (S.alive[i] && !S.eng[i] && Math.hypot(S.x[i] - c.x, S.z[i] - c.z) > 5) { S.hx[i] = _dp.x + rand(-2, 2); S.hz[i] = _dp.z + rand(-2, 2); }
@@ -5480,3 +5505,653 @@ body.open #nchat{top:50px}
 })();
 ;
 window.BOOT && BOOT(1.000)
+;
+// ============ 香港 3D 城市：網上多人 v2（Cloudflare Workers + Durable Objects，WebSocket 即時）============
+// 只喺網址有 ?online=cf 先啟動；?online=1 照舊用 net.js（PythonAnywhere），兩個唔會同時開。伺服器 = server/cf_realtime（部署：DEPLOY_cf_zh.md）。
+// 同 net.js 一樣嘅介面（登入 / 房間 / 聊天 / 靜音 / 舉報 / 其他玩家嘅角色 + 名牌 + 小地圖點），另外：
+// - WebSocket：我郁先送（最多 10 Hz）、企定唔送；伺服器 10 Hz 廣播；斷線自動重連（0.5 → 8 秒）；20 秒一個 ping（伺服器自動回覆）
+// - 惡名 ★ + 警察由伺服器話事（server/cf_realtime/src/sim.js）：房入面個個見到同一班警察；打途人 / 出招報俾伺服器，
+//   伺服器判中、扣血、KO、俾錢；本機嘅警察做「木偶」（storm_engine.js HOOK.puppet、freefight.js F.net），唔行本機 AI
+// - 其他玩家出招 / 無雙 / 受傷 / 倒地會播動作
+// 本機測試：window.NET2_SERVER = 'http://127.0.0.1:8787'（Playwright addInitScript）。唔用網址參數揀伺服器（免得有人整假伺服器連結呃密碼）。
+(() => {
+  if (!/[?&]online=cf(&|$)/.test(location.search)) return;
+  const SERVER_URL = 'https://hkcity-rt.hste253.workers.dev';   // ← 部署之後填 wrangler deploy 印出嚟嘅網址，例如 'https://hkcity-rt.<subdomain>.workers.dev'（DEPLOY_cf_zh.md 第 6 步）
+  const SERVER = String(window.NET2_SERVER || SERVER_URL).replace(/\/+$/, '');
+  const G = window.GAME;
+  if (!G || !window.THREE || typeof scene === 'undefined') { console.error('net2.js: 要放喺遊戲 script 之後'); return; }
+  const $ = (id) => document.getElementById(id);
+  const T = THREE;
+
+  // ---------- 介面 ----------
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#nbar{position:fixed;left:12px;top:64px;z-index:30;display:flex;gap:6px;pointer-events:auto}
+body.open #nbar{top:10px}
+body.agent-on #nbar,body.agent-on #nticker,body.agent-on #nchat{display:none}
+.nb{height:34px;min-width:34px;padding:0 10px;border-radius:17px;background:rgba(14,18,48,.82);border:1px solid rgba(140,160,255,.5);color:#fff;font:700 13px/1 inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;position:relative;white-space:nowrap}
+@media (max-width:480px){.nb{padding:0 8px;gap:4px}#nbar{gap:4px}#nbar .unit{display:none}}
+#ndot{width:9px;height:9px;border-radius:50%;background:#888;flex:none}#ndot.ok{background:#3cff8a}#ndot.slow{background:#ffc83c}#ndot.off{background:#ff4a4a}
+#nbadge{position:absolute;right:-4px;top:-4px;min-width:17px;height:17px;border-radius:9px;background:#ff3f6a;font-size:11px;line-height:17px;text-align:center;padding:0 3px}
+#nticker{position:fixed;left:12px;top:52%;width:min(60vw,380px);z-index:29;pointer-events:none}
+#nticker div{margin-top:4px;padding:3px 9px;border-radius:10px;background:rgba(0,0,0,.5);font-size:13px;line-height:1.4;text-shadow:0 1px 2px #000;transition:opacity .8s;overflow-wrap:anywhere;width:fit-content;max-width:100%}
+#nchat{position:fixed;left:12px;top:104px;width:min(420px,calc(100vw - 24px));height:min(46vh,340px);z-index:40;display:flex;flex-direction:column;border-radius:14px;background:rgba(14,18,48,.95);border:1px solid rgba(140,160,255,.5);pointer-events:auto;box-shadow:0 6px 24px #000}
+body.open #nchat{top:50px}
+#nchat .nh{display:flex;justify-content:space-between;align-items:center;padding:7px 10px 5px;font-size:13px;color:#cfd8ff;border-bottom:1px solid rgba(255,255,255,.12)}
+#nchat .nh b{color:#ffd23f;font-size:14px}#nchat .nh span{cursor:pointer;font-size:18px;padding:0 4px;color:#fff}
+#nwho{padding:6px 10px;font-size:13px;line-height:1.5;border-bottom:1px solid rgba(140,160,255,.3);max-height:30%;overflow-y:auto}#nwho i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}#nlist{flex:1;overflow-y:auto;padding:6px 10px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#nlist .nm{margin:2px 0}#nlist .nn{font-weight:900;cursor:pointer;margin-right:6px}#nlist .ns{color:#9aa3c7;font-size:12px;margin:2px 0}#nlist .ne{color:#ff8a8a;font-size:12px}
+#nform{display:flex;gap:6px;padding:7px}
+#ninp{flex:1;min-width:0;height:38px;border-radius:19px;border:1px solid rgba(140,160,255,.5);background:rgba(255,255,255,.1);color:#fff;font:16px inherit;font-family:inherit;padding:0 12px;outline:none}
+.nbtn{height:38px;padding:0 14px;border-radius:19px;border:0;background:linear-gradient(90deg,#1f5f9b,#1fb5a8);color:#fff;font:700 15px inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+.nbtn.g{background:rgba(255,255,255,.14)}.nbtn:disabled{opacity:.45}
+#nmodal{position:fixed;inset:0;z-index:60;background:rgba(4,6,14,.72);display:flex;align-items:center;justify-content:center;padding:14px;pointer-events:auto}
+#nmodal .nbox{width:min(420px,100%);max-height:92vh;overflow:auto;background:#141a2e;border:1px solid rgba(140,170,255,.45);border-radius:16px;padding:16px 18px;box-shadow:0 10px 40px #000;font-size:15px;line-height:1.5}
+#nmodal h3{margin:0 0 10px;font-size:20px;color:#ffd23f}
+#nmodal input{width:100%;box-sizing:border-box;height:42px;margin:4px 0 8px;border-radius:10px;border:1px solid rgba(140,160,255,.5);background:rgba(255,255,255,.08);color:#fff;font:16px inherit;font-family:inherit;padding:0 12px;outline:none}
+#nmodal .row{display:flex;gap:8px;margin-top:6px}#nmodal .row .nbtn{flex:1}
+#nmodal .note{font-size:12px;color:#9aa3c7;margin-top:10px}#nmodal .err{color:#ff8a8a;font-size:14px;min-height:20px;margin-top:6px}
+#nmodal .rm{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(255,255,255,.1)}#nmodal .rm .t{flex:1;overflow-wrap:anywhere}#nmodal .rm small{color:#9aa3c7}
+#nmodal .lnk{background:none;border:0;color:#9aa3c7;text-decoration:underline;font:12px inherit;font-family:inherit;cursor:pointer;padding:0}
+#nmenu{position:fixed;z-index:70;background:#141a2e;border:1px solid rgba(140,170,255,.5);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 6px 20px #000;pointer-events:auto}
+#nmenu .nbtn{height:34px;font-size:14px}
+</style>`);
+  document.body.insertAdjacentHTML('beforeend', `<div id="nbar" hidden><div class="nb" id="nstat"><i id="ndot"></i><span id="ncount"></span><span class="unit">人</span></div>
+<button class="nb" id="nchatb">💬<span id="nbadge" hidden></span></button><button class="nb" id="nroomb">🚪</button></div>
+<div id="nticker"></div>
+<div id="nchat" hidden><div class="nh"><div><b id="nroomname"></b> <span id="nping" style="font-size:12px;cursor:default;color:#9aa3c7"></span></div><span id="nclose">✕</span></div>
+<div id="nwho"></div><div id="nlist"></div><form id="nform" autocomplete="off"><input id="ninp" maxlength="100" enterkeyhint="send" placeholder="講嘢… Say something"><button class="nbtn" id="nsend">送出</button></form></div>
+<div id="nmodal" hidden><div class="nbox" id="nbox"></div></div>`);
+  if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('touch');
+  // 介面上嘅撳 / 打字唔好傳落遊戲（唔會郁鏡頭、搖桿、唔會觸發 WASD / E / Esc）
+  for (const id of ['nbar', 'nchat', 'nmodal']) {
+    const box = $(id);
+    box.addEventListener('pointerdown', (e) => e.stopPropagation());
+    for (const ev of ['keydown', 'keyup']) box.addEventListener(ev, (e) => { e.stopPropagation(); if (e.key === 'Escape' && ev === 'keydown') { if (id === 'nchat') openChat(false); } });
+  }
+  const clearKeys = () => { const K = window.HKC_KEYS; if (K) for (const k in K) K[k] = false; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const unesc = (s) => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#34;/g, '"').replace(/&amp;/g, '&');   // 伺服器已經 escape，呢度還原再用 textContent 顯示
+
+  const ERR = {
+    name_chars: '用戶名要 3–16 個英文字母、數字或者 _（最少一個字母）', name_reserved: '呢個名唔用得，揀第二個', name_bad: '名入面有唔適合嘅字',
+    name_taken: '呢個名已經有人用咗', pw_rules: '密碼要 6–64 個字，唔可以同用戶名一樣', bad_login: '用戶名或者密碼唔啱', rate: '試得太多次，等幾分鐘再試',
+    banned: '呢個帳戶已經停用', full: '房間滿咗（最多 16 人）', no_room: '房間已經冇咗', rooms_full: '房間太多，入現有嘅房先', long: '太長喇（最多 100 字）',
+    empty: '冇打字', fast: '慢啲啦，等一陣再講', muted: '你被舉報咗，暫時唔可以講嘢', network: '連唔到伺服器', timeout: '伺服器冇回應', origin: '呢個網頁唔准用呢個伺服器',
+    auth: '請重新登入', no_server: '未設定伺服器（net2.js 嘅 SERVER_URL）', replaced: '你喺另一個分頁 / 另一部機入咗房，呢度斷開咗',
+    config: '伺服器未設定好（TOKEN_SECRET）', bad_target: '揀唔到呢個人', crypto: '呢個瀏覽器唔支援加密（要 https）',
+  };
+  const errText = (e) => ERR[e.code] || '出錯：' + e.code;
+
+  // ---------- HTTP（登入 / 註冊 / 房間）：POST text/plain（CORS simple request）----------
+  async function api(path, body) {
+    if (!SERVER) throw Object.assign(new Error('no_server'), { code: 'no_server' });
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch(SERVER + '/api/' + path, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal, credentials: 'omit' });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (!r.ok || !j || j.err) { const code = (j && j.err) || 'http_' + r.status; throw Object.assign(new Error(code), { code, body: j }); }
+      return j;
+    } catch (e) { if (!e.code) e.code = e.name === 'AbortError' ? 'timeout' : 'network'; throw e; }
+    finally { clearTimeout(timer); }
+  }
+  // 密碼喺瀏覽器做 PBKDF2-SHA256 100,000 次（salt = 用戶名），伺服器只收到結果（server/cf_realtime/src/auth.js 同一條式）
+  async function pwKey(u, p) {
+    if (!window.crypto || !crypto.subtle) throw Object.assign(new Error('crypto'), { code: 'crypto' });
+    const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(p), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('hkcity-cf-v1|' + u.toLowerCase()), iterations: 100000 }, key, 256);
+    return 'k1.' + btoa(String.fromCharCode(...new Uint8Array(bits))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  // ---------- 狀態 ----------
+  const DELAY = 150;   // 其他玩家 / 警察畫返伺服器時間 150 ms 之前（伺服器 10 Hz 一格 + 網絡抖動）
+  let tok = null, me = 0, myName = '', room = null, want = null, ws = null, hi = false, retry = 0, retryT = 0, rtt = 0, pingT = 0, lastPingT = 0;
+  let clockOff = null, lastSent = null, lastSentT = 0, civN = 0, civX = 0, civZ = 0, healGrace = 0, heroSent = '', heroT = 0, pendingChat = '', netOn = false;
+  const remotes = new Map(), names = new Map(), muted = new Set(), shown = new Set(), W = new Map(), E = new Map(), slotE = [], SNAPS = new Map();
+  const CNT = { sent: 0, recv: 0, bytesIn: 0, since: performance.now() };
+  let unread = 0, chatOpen = false, tickerT = 0;
+  try { const s = JSON.parse(localStorage.getItem('hkcity-net2') || 'null'); if (s && s.t) { tok = s.t; myName = s.n; } } catch (e) {}
+  const save = () => { try { localStorage.setItem('hkcity-net2', JSON.stringify(tok ? { t: tok, n: myName } : null)); } catch (e) {} };
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  function status(s) {
+    $('ndot').className = s;
+    $('nping').textContent = s === 'ok' ? (rtt ? `延遲 ${Math.round(rtt)} ms` : '已連線') : s === 'slow' ? '連線唔穩，重新連緊…' : '斷咗線，重試緊';
+  }
+  function showBar(on) { $('nbar').hidden = !on; if (!on) { openChat(false); $('nticker').textContent = ''; } }
+  function count() { $('ncount').textContent = names.size || 1; }
+
+  // ---------- 登入 / 註冊 / 揀房 ----------
+  function modal(build) { const b = $('nbox'); b.textContent = ''; build(b); $('nmodal').hidden = false; clearKeys(); }
+  const hideModal = () => { $('nmodal').hidden = true; };
+  function barOffline() { openChat(false); showBar(true); $('nstat').hidden = true; $('nchatb').hidden = true; $('nroomb').textContent = '🌐 網上'; }
+  function offline() { hideModal(); leaveLocal(); barOffline(); }
+  function showLogin(msg) {
+    modal((b) => {
+      b.append(el('h3', '', '🌐 網上多人 Online（即時版）'));
+      const u = el('input'), p = el('input'), er = el('div', 'err', msg || '');
+      u.placeholder = '用戶名 Username'; u.maxLength = 16; u.autocomplete = 'username'; u.autocapitalize = 'off'; u.spellcheck = false; u.value = myName || '';
+      p.placeholder = '密碼 Password'; p.type = 'password'; p.maxLength = 64; p.autocomplete = 'current-password';
+      const row = el('div', 'row'), bl = el('button', 'nbtn', '登入 Log in'), br = el('button', 'nbtn g', '註冊 Sign up');
+      row.append(bl, br);
+      const go = async (kind) => {
+        const uu = u.value.trim(), pp = p.value, n = [...pp].length;
+        if (kind === 'register' && (n < 6 || n > 64 || pp.toLowerCase() === uu.toLowerCase())) { er.textContent = ERR.pw_rules; return; }
+        er.textContent = '…'; bl.disabled = br.disabled = true;
+        try { const j = await api(kind, { u: uu, p: await pwKey(uu, pp) }); tok = j.t; myName = j.name; me = j.me; save(); showRooms(); }
+        catch (e) { er.textContent = errText(e); } finally { bl.disabled = br.disabled = false; }
+      };
+      bl.onclick = () => go('login'); br.onclick = () => go('register');
+      p.addEventListener('keydown', (e) => { if (e.key === 'Enter') go('login'); });
+      const off = el('button', 'nbtn g', '只玩單機 Play offline'); off.style.width = '100%'; off.style.marginTop = '10px'; off.onclick = offline;
+      b.append(u, p, row, er, el('div', 'note', '⚠️ 唔好用真名、電話或者學校名做用戶名。用戶名：3–16 個英文字母／數字／_；密碼最少 6 個字。聊天會自動過濾粗口，亦可以舉報。 Don\'t use your real name.'), off);
+      setTimeout(() => (u.value ? p : u).focus(), 50);
+    });
+  }
+  async function showRooms(msg) {
+    modal((b) => {
+      const head = el('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline';
+      const lo = el('button', 'lnk', '登出 Log out'); lo.onclick = () => { tok = null; save(); showLogin(); };
+      head.append(el('h3', '', `🏙 揀房間 Rooms`), lo);
+      const hi0 = el('div', 'note', `你好 ${myName}！揀一間房一齊行街、一齊打（同一班警察）。`); hi0.style.marginTop = '0';
+      const list = el('div', '', '載入中… Loading'), er = el('div', 'err', msg || '');
+      const inp = el('input'); inp.placeholder = '新房間名稱 New room name'; inp.maxLength = 20;
+      const row = el('div', 'row'), mk = el('button', 'nbtn', '建立 Create'), rf = el('button', 'nbtn g', '重新整理'), off = el('button', 'nbtn g', '只玩單機');
+      row.append(mk, rf, off);
+      const del = el('button', 'lnk', '刪除帳戶 Delete account'); del.style.marginTop = '10px';
+      b.append(head, hi0, list, inp, row, er, del);
+      const load = async () => {
+        try {
+          const j = await api('rooms', {}); list.textContent = '';
+          for (const r of j.rooms) {
+            const line = el('div', 'rm'), t = el('span', 't', unesc(r.name)), n = el('small', '', `${r.n}/${r.max}`), go = el('button', 'nbtn', '加入');
+            go.disabled = r.n >= r.max; go.onclick = () => connect(r.id); line.append(t, n, go); list.append(line);
+          }
+        } catch (e) { list.textContent = ''; er.textContent = errText(e); }
+      };
+      mk.onclick = async () => { try { const j = await api('create', { t: tok, name: inp.value }); connect(j.room.id); } catch (e) { er.textContent = errText(e); if (e.code === 'auth') showLogin(ERR.auth); } };
+      rf.onclick = load; off.onclick = offline;
+      del.onclick = async () => {
+        const pw = prompt('刪除帳戶：所有紀錄會刪除，唔可以還原。輸入密碼確認：'); if (!pw) return;
+        try { await api('delete_me', { t: tok, p: await pwKey(myName, pw) }); leaveLocal(); tok = null; myName = ''; save(); showLogin('帳戶已刪除'); } catch (e) { er.textContent = errText(e); }
+      };
+      load();
+    });
+  }
+
+  // ---------- WebSocket：斷咗自動重連（0.5 → 8 秒）----------
+  function send(a) {
+    if (!ws || ws.readyState !== 1) return false;
+    ws.send(typeof a === 'string' ? a : JSON.stringify(a)); CNT.sent++; return true;
+  }
+  function ping() { pingT = lastPingT = performance.now(); send('ping'); }   // 伺服器自動回 'pong'（唔叫醒 DO），順便量延遲
+  function connect(rid) {
+    want = rid; clearTimeout(retryT);
+    if (ws) { const o = ws; ws = null; try { o.close(1000); } catch (e) {} }
+    if (!room || room.id !== rid) { hideModal(); barOffline(); $('nroomb').textContent = '…'; }
+    const hr = (window.HEROPICK && HEROPICK.cur) || 'zy';
+    let s; try { s = new WebSocket(SERVER.replace(/^http/, 'ws') + '/ws?r=' + encodeURIComponent(rid) + '&t=' + encodeURIComponent(tok) + '&hr=' + hr); } catch (e) { retryLater(); return; }
+    ws = s; hi = false; heroSent = hr;
+    s.onmessage = (e) => { if (s !== ws) return; CNT.recv++; CNT.bytesIn += e.data.length || 0; try { onMsg(e.data); } catch (err) { console.error('net2', err); } };
+    s.onclose = (e) => { if (s !== ws) return; ws = null; hi = false; onClose(e.code); };
+    s.onerror = () => {};
+  }
+  function retryLater() {
+    retry++; status(retry > 3 ? 'off' : 'slow');
+    retryT = setTimeout(() => { if (want) connect(want); }, Math.min(8000, 500 * 2 ** Math.min(4, retry - 1)) + Math.random() * 300);
+  }
+  function onClose(code) {
+    if (!want) return;
+    const fatal = { 4001: 'auth', 4003: 'full', 4004: 'no_room', 4005: 'banned', 4009: 'replaced', 4011: 'config' }[code];
+    if (!fatal) { retryLater(); return; }
+    const wasIn = !!room; leaveLocal();
+    if (fatal === 'auth') { tok = null; save(); showLogin(ERR.auth); return; }
+    if (wasIn && fatal === 'replaced') sysLine(ERR.replaced, true);
+    showRooms(ERR[fatal]);
+  }
+  function leaveLocal() {   // 本機收拾：唔再重連、清走其他玩家 / 警察、打鬥層交返單機
+    want = null; clearTimeout(retryT); hi = false;
+    if (ws) { const o = ws; ws = null; try { o.close(1000); } catch (e) {} }
+    room = null; clearRemotes(); clearEnemies(); W.clear(); names.clear(); netHook(false); barOffline();
+  }
+  function leave() { leaveLocal(); showRooms(); }
+  $('nroomb').onclick = () => (room ? leave() : tok ? showRooms() : showLogin());
+  $('nchatb').onclick = () => openChat(!chatOpen);
+  $('nclose').onclick = () => openChat(false);
+  $('nstat').onclick = () => openChat(!chatOpen);
+  addEventListener('pagehide', () => { if (ws) try { ws.close(1001); } catch (e) {} });
+
+  function onMsg(data) {
+    if (data === 'pong') { if (pingT) { rtt = performance.now() - pingT; pingT = 0; if (hi) status('ok'); } return; }
+    const m = JSON.parse(data);
+    if (m.t === 'u') onU(m);
+    else if (m.t === 'm') addMsg(m.m);
+    else if (m.t === 'ro') roster(m.n);
+    else if (m.t === 'hi') onHi(m);
+    else if (m.t === 'err') {
+      if (m.c) { sysLine(errText(m), true); if ((m.code === 'fast') && pendingChat && !$('ninp').value) $('ninp').value = pendingChat; }
+      else if (m.r) sysLine(errText(m), true);
+      else if (m.code === 'fast') status('slow');
+    } else if (m.t === 'rp') sysLine(`已經舉報，多謝你${m.blocked ? '（佢暫時唔可以講嘢）' : ''}`);
+  }
+  function onHi(m) {
+    const fresh = !room || room.id !== m.room.id;
+    room = m.room; me = m.me; hi = true; retry = 0; clockOff = null; lastSent = null;
+    if (fresh) {
+      clearRemotes(); clearEnemies(); W.clear(); shown.clear(); $('nlist').textContent = ''; $('nroomname').textContent = unesc(room.name);
+      hideModal(); showBar(true); $('nstat').hidden = false; $('nchatb').hidden = false; $('nroomb').textContent = '🚪';
+      sysLine(`入咗「${unesc(room.name)}」（即時版）。撳右上「開放世界」同其他人一齊行街；打途人會有警察追，房入面個個都見到同一班警察；💬 = 聊天`);
+    } else sysLine('重新連線咗');
+    roster(m.roster);
+    for (const c of m.chat) addMsg(c, true);
+    onClock(m.now);
+    for (const s of m.ps) pushState(s, m.now);
+    setEnemies(m.e || [], m.now); setWanted(m.w || []);
+    for (const pid of muted) if (!m.muted.includes(pid)) send([4, pid, true]);   // 靜音名單跟人唔跟房
+    netHook(true); status('ok'); ping();
+  }
+  function roster(n) {
+    names.clear(); HEROS.clear(); for (const [pid, nm, h] of n) { names.set(pid, nm); HEROS.set(pid, h); }
+    for (const [pid, R] of remotes) { if (!names.has(pid)) { dispose(R); remotes.delete(pid); } else if (R.want !== heroOf(pid)) setHero(R, heroOf(pid)); }
+    count();
+  }
+  // 伺服器時間 ≈ 本機 + clockOff：取最快到嘅訊息（延遲最少），慢慢跟時鐘漂移
+  function onClock(now) { const off = now - performance.now(); clockOff = clockOff === null || off > clockOff ? off : clockOff + (off - clockOff) * 0.02; }
+  function onU(m) {
+    onClock(m.now);
+    if (m.ev) for (const v of m.ev) onEv(v);
+    if (m.p) for (const s of m.p) pushState(s, m.now);
+    if (m.e) { setEnemies(m.e, m.now); SNAPS.set(m.now, m.e); if (SNAPS.size > 60) SNAPS.delete(SNAPS.keys().next().value); }
+    if (m.w) setWanted(m.w);
+  }
+  function pushState([pid, x, z, y, h, a, f], t) {
+    if (pid === me) return;
+    let R = remotes.get(pid);
+    if (!R) { if (!names.has(pid)) return; R = makeAvatar(pid, names.get(pid)); remotes.set(pid, R); }
+    const b = R.buf; if (b.length && t <= b[b.length - 1].t) return;
+    if (b.length && t - b[b.length - 1].t > 250) b.push(Object.assign({}, b[b.length - 1], { t: t - 100 }));   // 企咗一陣先郁：唔好由舊位置慢慢滑幾秒
+    b.push({ t, x: x / 10, z: z / 10, y: y / 10, h: h / 100, a, f }); while (b.length > 12) b.shift();
+  }
+  function setWanted(w) { W.clear(); for (const [pid, heat, seen, hp, down] of w) W.set(pid, { heat: heat / 100, seen: !!seen, hp, down: !!down }); }
+
+  // ---------- 伺服器警察（木偶）：id → engine 嘅士兵格（BRAWL.api.S）；位置 / 動作由伺服器嚟，本機唔行 AI ----------
+  function setEnemies(list, t) {
+    if (!puppetOurs()) releaseAll();
+    const seen = new Set();
+    for (const [id, kind, x, z, yaw, hp, st, y, tgt, eng] of list) {
+      seen.add(id); let e = E.get(id);
+      if (!e) { e = { id, buf: [], slot: -1, fresh: true }; E.set(id, e); }
+      e.kind = kind; e.hp = hp; e.tgt = tgt; e.eng = eng;
+      const b = e.buf; if (!b.length || t > b[b.length - 1].t) { b.push({ t, x: x / 10, z: z / 10, yaw: yaw / 100, y: y / 10, st }); while (b.length > 20) b.shift(); }
+    }
+    for (const e of [...E.values()]) if (!seen.has(e.id)) removeE(e, false);
+  }
+  const api0 = () => (window.BRAWL && BRAWL.api) || null;
+  function release(e) { if (e.slot >= 0 && slotE[e.slot] === e) slotE[e.slot] = null; e.slot = -1; }
+  function releaseAll() { for (const e of E.values()) release(e); }   // HOOK.puppet 唔再係我哋嗰陣：slotE 淨係指向廢格（GAME.start 重用咗），唔好郁 S
+  const puppetOurs = () => { const A = api0(); return !!A && A.HOOK.puppet === puppet; };
+  function removeE(e, poof) {
+    const A = api0(), i = e.slot;
+    if (!puppetOurs()) { releaseAll(); release(e); E.delete(e.id); return; }
+    if (A && i >= 0 && slotE[i] === e && A.S.alive[i]) {
+      if (poof && A.ROOT.visible) for (let k = 0; k < 10; k++) A.emit(A.S.x[i], 0.3 + Math.random() * 1.5, A.S.z[i], Math.random() * 4 - 2, Math.random() * 2, Math.random() * 4 - 2, 0.3 + Math.random() * 0.3, 1 + Math.random() * 0.6, 0x8a8f99, -1, 2);
+      A.S.alive[i] = 0;
+    }
+    release(e); E.delete(e.id);
+  }
+  function clearEnemies() { for (const e of [...E.values()]) removeE(e, false); SNAPS.clear(); }
+  function slotFor(e, S) {
+    if (e.slot >= 0 && slotE[e.slot] === e) return e.slot;
+    for (let i = 0; i < S.alive.length; i++) if (!slotE[i] && !S.alive[i]) { slotE[i] = e; e.slot = i; e.fresh = true; S.hitId[i] = -1; S.walk[i] = Math.random() * 6; return i; }
+    return -1;
+  }
+  const lastB = (b) => b[b.length - 1];
+  function puppet(dt) {   // storm_engine stepSoldiers（HOOK.puppet）每格叫：將伺服器警察寫入 S
+    const A = api0(); if (!A || clockOff === null) return;
+    const pn = performance.now();
+    const S = A.S, rt = pn + clockOff - DELAY, solid = window.OPEN && OPEN.solid;
+    for (const e of E.values()) {
+      const i = slotFor(e, S); if (i < 0) continue;
+      const b = e.buf; if (!b.length) continue;
+      while (b.length > 2 && b[1].t <= rt) b.shift();
+      const s0 = b[0], s1 = b.length > 1 ? b[1] : b[0];
+      let x = s1.x, z = s1.z, y = s1.y, yaw = s1.yaw, st = s1.st;
+      if (rt <= s0.t) { x = s0.x; z = s0.z; y = s0.y; yaw = s0.yaw; st = s0.st; }
+      else if (rt < s1.t) { const f = (rt - s0.t) / Math.max(1, s1.t - s0.t); x = s0.x + (s1.x - s0.x) * f; z = s0.z + (s1.z - s0.z) * f; y = s0.y + (s1.y - s0.y) * f; yaw = lerpA(s0.yaw, s1.yaw, f); st = s0.st; }
+      const first = e.fresh || !S.alive[i];
+      if (!first && solid && solid(x, z) && !solid(S.x[i], S.z[i]) && Math.hypot(x - S.x[i], z - S.z[i]) < 3) { x = S.x[i]; z = S.z[i]; }   // 伺服器格 2 米：唔好畫咗入樓
+      if (first) { S.lx[i] = x; S.lz[i] = z; S.walkAmt[i] = 0; S.flash[i] = 0; S.tilt[i] = 0; S.st[i] = st; S.t[i] = 0; e.fresh = false; }
+      const sp = first ? 0 : Math.hypot(x - S.x[i], z - S.z[i]) / Math.max(dt, 1e-3);
+      S.alive[i] = 1; S.x[i] = x; S.z[i] = z; S.y[i] = y; S.yaw[i] = yaw; S.kind[i] = e.kind; S.eng[i] = e.eng; S.hp[i] = e.hp; S.vx[i] = S.vz[i] = S.vy[i] = 0;
+      if (S.st[i] !== st) { S.st[i] = st; S.t[i] = 0; } else S.t[i] += dt;
+      S.tilt[i] = st === 5 ? Math.min(1.5, S.tilt[i] + dt * 5) : st === 6 ? 1.5 : 0;
+      if (st === 0 && sp > 0.3) S.walk[i] += dt * (sp > 2 ? 9 : 5);
+    }
+  }
+  function hitFx(e, dx, dz) {   // 其他人打中警察：閃 + 火花（我自己打中嗰啲本機已經畫咗）
+    const A = api0(), i = e.slot; if (!A || i < 0 || !A.S.alive[i] || !A.ROOT.visible) return;
+    const S = A.S, px = S.x[i], py = S.y[i] + 1.4, pz = S.z[i], r = (a, b) => a + Math.random() * (b - a); S.flash[i] = 0.08;
+    for (let k = 0; k < 7; k++) A.emit(px, py, pz, dx * r(3, 9) + r(-4, 4), r(1, 7), dz * r(3, 9) + r(-4, 4), r(.15, .35), r(.5, 1), k < 3 ? 0xffffff : 0x9fd4ff, 14, 3);
+    if (A.SND.ctx && camera.position.distanceToSquared(new THREE.Vector3(px, py, pz)) < 900) A.SND.hit(1, false);
+  }
+  function onEv(v) {
+    const [k, a1, a2, a3, a4, a5] = v;
+    if (k === 'a') { if (a1 !== me) remoteAct(a1, a2); }
+    else if (k === 'h') { const e = E.get(a1); if (e && a2 !== me) hitFx(e, a4 / 100, a5 / 100); }
+    else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (puppetOurs() && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); else if (!puppetOurs()) releaseAll(); release(e); E.delete(e.id); } }
+    else if (k === '$') { if (a1 === me && window.FREEFIGHT && FREEFIGHT.pay) FREEFIGHT.pay(a2); }
+    else if (k === 'hu') {
+      if (a1 !== me) { remoteAct(a1, 'hu'); return; }
+      const A = api0(), e = E.get(a3), s = e && lastB(e.buf), O = window.OPEN && OPEN.hero;
+      const w = W.get(me); if (w) w.hp = a4; else W.set(me, { heat: 0, seen: true, hp: a4, down: false });
+      if (A && A.HOOK.free) A.hurtNet(a2, s ? s.x : O.x, s ? s.z : O.z, a4);
+    } else if (k === 'ko') { if (a1 === me) { if (window.FREEFIGHT && FREEFIGHT.ko) FREEFIGHT.ko(); } else remoteAct(a1, 'ko'); }
+    else if (k === 'x') { const e = E.get(a1); if (e) removeE(e, true); }
+  }
+  // freefight.js（F.net）/ storm_engine（HOOK.puppet / HOOK.act）用：入咗房先接上，離開房交返單機
+  function act(code) {   // 我出招（方向已經定咗）→ 伺服器判中邊個警察
+    const A = api0(); if (!A || !A.HOOK.free || !hi) return;
+    const P = A.player; send([1, code, Math.round(P.x * 10), Math.round(P.z * 10), Math.round(wrapA(P.yaw) * 100)]);
+  }
+  const FN = {
+    puppet, act, civ: (x, z) => { civN++; civX = x; civZ = z; },
+    heat: () => { const w = W.get(me); return w ? w.heat : 0; }, seen: () => { const w = W.get(me); return !!(w && w.seen); },
+    hp: () => (performance.now() < healGrace ? null : W.has(me) ? W.get(me).hp : 400),
+    mine: (i) => !!(slotE[i] && slotE[i].tgt === me), cops: () => E.size > 0,
+    want: () => {
+      const w = W.get(me); if (w && (w.heat > 0 || w.hp < 400 || w.down)) return true;
+      const p = myPos(); if (!p) return false;
+      for (const e of E.values()) { const s = lastB(e.buf); if (s && Math.hypot(s.x - p.x, s.z - p.z) < 150) return true; }
+      return false;
+    },
+  };
+  function netHook(on) {
+    const F = window.FREEFIGHT; if (!F || !F.F) return;
+    if (on === netOn) return; netOn = on;
+    if (F.on) F.end(true);   // 單機 / 網上嘅打鬥層唔好撈埋
+    F.F.net = on ? FN : null;
+  }
+
+  // ---------- 我嘅位置：開放世界主角 / 車；落街行 = 鏡頭（安全區：唔會俾警察打）；其他模式 = 唔喺街上 ----------
+  function localState() {
+    const O = window.OPEN, CM = window.HKC_CAM, m = CM ? CM.mode : '', FF = window.FREEFIGHT, L = window.LIB;
+    let x, z, y, h, a = 0, f = 0;
+    if (O && O.active && (m === 'open' || m === 'brawl')) { const c = O.inCar ? O.car : O.hero; x = c.x; z = c.z; y = c.y || 0; h = c.h; a = O.inCar ? 1 : 0; if (FF && FF.fighting) f |= 1; if (L && (L.inside || L.busy)) f |= 2; }
+    else if (m === 'walk') { x = CM.wx; z = CM.wz; y = CM.wy || 0; h = CM.wyaw + Math.PI; f = 2; }
+    else return lastSent ? [lastSent[0], lastSent[1], lastSent[2], lastSent[3], 2, 0] : [0, 0, 0, 0, 2, 0];   // 航拍 / 賽車 / 暴風：其他人見唔到你
+    const c = (v, lo, hi2) => Math.max(lo, Math.min(hi2, Math.round(v)));
+    return [c(x * 10, -80000, 80000), c(z * 10, -80000, 80000), c(y * 10, -500, 5000), c(wrapA(h) * 100, -315, 315), a, f];
+  }
+  function netStep(dt) {   // 每格：送我嘅狀態（有郁先送，最多 10 Hz）、打中途人、keep-alive、換角色
+    if (!hi) return;
+    const t = performance.now();
+    if (t - lastSentT >= 95) { const s = localState(); if (!lastSent || s.some((v, i) => v !== lastSent[i])) { if (send([0, ...s])) { lastSent = s; lastSentT = t; } } }
+    if (civN) { send([2, Math.min(8, civN), Math.round(civX * 10), Math.round(civZ * 10)]); civN = 0; }
+    if (t - lastPingT > 20000) ping();   // keep-alive（Cloudflare 閒置 ~100 秒會閂 WebSocket）
+    const hr = (window.HEROPICK && HEROPICK.cur) || 'zy'; if (hr !== heroSent && t - heroT > 1200) { heroT = t; if (send([6, hr])) heroSent = hr; }
+  }
+
+  // ---------- 其他玩家：佢揀嘅角色（紳士 / 女僕 / 學生特工，v41）+ 腳下色圈 + 名牌；揸車時用色盒車 ----------
+  // 冇 hero_pick.js / 冇特工骨架先用返真 3D 路人（v32）或者膠囊公仔
+  const COLS = ['#ff5a5a', '#3cc8ff', '#ffd23f', '#7dff6a', '#c07bff', '#ff8a3c', '#3cffd0', '#ff6ad5'];
+  let PP;
+  function makeTag(name, col) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+    x.font = 'bold 30px "PingFang HK","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
+    const w = Math.min(250, x.measureText(name).width + 34);
+    x.fillStyle = 'rgba(10,14,40,.8)'; x.beginPath(); x.moveTo(128 - w / 2 + 14, 8); x.arcTo(128 + w / 2, 8, 128 + w / 2, 56, 14); x.arcTo(128 + w / 2, 56, 128 - w / 2, 56, 14); x.arcTo(128 - w / 2, 56, 128 - w / 2, 8, 14); x.arcTo(128 - w / 2, 8, 128 + w / 2, 8, 14); x.fill();
+    x.fillStyle = col; x.fillRect(128 - w / 2 + 10, 50, w - 20, 4);
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, 128, 31);
+    const tex = new T.CanvasTexture(c), s = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
+    s.scale.set(0.16, 0.04, 1); s.renderOrder = 20; return s;
+  }
+  const HEROS = new Map(), heroOf = (pid) => HEROS.get(pid) || 'zy';   // pid → 'zy' / 'maid' / 'student'
+  function pedestrian(R) {   // v32 做法（後備）
+    const body = R.body, col = R.col; let p = null;
+    if (PP === undefined) PP = window.buildPeople && window.HK_PEOPLE ? buildPeople(HK_PEOPLE) : null;
+    if (PP) { p = PP.make(R.pid % PP.count); p.root.scale.setScalar(1.7 / PP.height); p.actions.idle.play(); body.add(p.root); }
+    else {
+      const m = new T.MeshLambertMaterial({ color: col }), c = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 1.1, 12), m); c.position.y = 0.85; body.add(c);
+      const hd = new T.Mesh(new T.SphereGeometry(0.22, 12, 10), new T.MeshLambertMaterial({ color: 0xf0c8a0 })); hd.position.y = 1.62; body.add(hd);
+      const nose = new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.16), m); nose.position.set(0, 1.62, 0.22); body.add(nose);
+    }
+    R.p = p; R.anim = 'idle';
+  }
+  function setHero(R, h) {   // 女特工未載好：先用紳士頂住，載好先換；載唔到就一直用紳士
+    R.want = h;
+    if (!window.HEROPICK || !HEROPICK.model) { if (!R.p && !R.m) pedestrian(R); return; }
+    const use = (m) => { if (R.dead) return; if (R.m) R.body.remove(R.m.group); R.m = m; R.body.add(m.group); R.anim = null; };
+    const zy = () => { if (!R.m && !R.dead) HEROPICK.model('zy').then((m) => { if (!R.m || R.want === 'zy') use(m); }, () => { if (!R.m && !R.p) pedestrian(R); }); };
+    if (R.m && R.m.hero === h) return;
+    HEROPICK.model(h).then((m) => { if (R.want === h) use(m); }, () => zy());
+    if (h !== 'zy') zy();
+  }
+  function makeAvatar(pid, name) {
+    const col = COLS[pid % COLS.length], root = new T.Group(), body = new T.Group();
+    const ring = new T.Mesh(new T.RingGeometry(0.42, 0.58, 28), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; body.add(ring);
+    const car = new T.Group(), cm = new T.MeshLambertMaterial({ color: col });
+    const bx = (w, h, l, y, m) => { const b = new T.Mesh(new T.BoxGeometry(w, h, l), m); b.position.y = y; car.add(b); };
+    bx(1.8, 0.8, 4.4, 0.65, cm); bx(1.6, 0.6, 2.2, 1.35, new T.MeshLambertMaterial({ color: 0x202a38 }));
+    car.visible = false;
+    const tag = makeTag(name, col); tag.position.y = 2.2;
+    root.add(body, car, tag); root.visible = false; scene.add(root);
+    const R = { pid, name, col, root, body, car, tag, p: null, m: null, want: null, buf: [], anim: 'idle', x: 0, z: 0, sp: 0, first: true };
+    setHero(R, heroOf(pid)); return R;
+  }
+  function dispose(R) { R.dead = true; scene.remove(R.root); R.tag.material.map.dispose(); R.tag.material.dispose(); }
+  function clearRemotes() { for (const R of remotes.values()) dispose(R); remotes.clear(); }
+  function setAnim(R, name) {
+    if (!R.p || R.anim === name) return; const A = R.p.actions, to = A[name], from = A[R.anim];
+    to.reset().play(); if (from) to.crossFadeFrom(from, 0.2, false); R.anim = name;
+  }
+  const lerpA = (a, b, f) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * f;
+
+  // ---------- 其他玩家出招 / 無雙 / 受傷 / 倒地：播返動作（紳士：HERO_RIG 嘅 clip；女特工：Meshy clip，同 storm_engine SEG / LOOP）----------
+  const DUR = { l0: .36, l1: .38, l2: .38, l3: .44, l4: .46, l5: .72, c0: .62, c1: .58, c2: .82, c3: .86, c4: 1.05, c5: 1.35, mu: 3.4, dv: .35, dg: .42, hu: .45, ko: 2.4 };
+  const ZY = { l0: 'punching', l1: 'slash_in', l2: 'slash_out', l3: 'punching', l4: 'slash_in', l5: 'slash_out', c0: 'mutant_punch', c1: 'punching', c2: 'slash_in', c3: 'mutant_punch',
+    c4: 'punching', c5: 'slash_out', mu: 'slash_out', dv: 'mutant_punch', dg: 'roll', hu: 'hit', ko: 'dying' };
+  const GIRL = { l0: ['Thrust_Slash', .4, 1.05], l1: ['Left_Slash', .45, 1.05], l2: ['Right_Hand_Sword_Slash', .25, .85], l3: ['Triple_Combo_Attack', .45, 1.75], l4: ['Reaping_Swing', 2.95, 3.75],
+    l5: ['Double_Blade_Spin', .4, 1.95], c0: ['Charged_Upward_Slash', .5, 1.45], c1: ['Charged_Slash', .6, 1.5], c2: ['360_Power_Spin_Jump', .4, 1.95], c3: ['Charged_Ground_Slam', .6, 2.1],
+    c4: ['Triple_Combo_Attack', .55, .95, 1], c5: ['Double_Blade_Spin', .6, 1.6, 1], mu: ['Double_Blade_Spin', .6, 1.6, 1], dv: ['Heavy_Hammer_Swing', 1.25, 1.53], dg: ['Roll_Dodge', .1, 1.3],
+    hu: ['Hit_Reaction', 0, .8], ko: ['Dead', 0, 2.9] };
+  const ZC = {}, GB = {};
+  function zyClip(name) {   // 照 hero_rig_lib.js 砌 AnimationClip（唔使再整一個 mesh）
+    if (name in ZC) return ZC[name];
+    const R = window.HERO_RIG, c = R && R.clips && R.clips[name]; if (!c) return (ZC[name] = null);
+    const dec = (s) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Int16Array(u.buffer); };
+    const times = new Float32Array(c.n); for (let i = 0; i < c.n; i++) times[i] = i / c.fps;
+    const tracks = c.tracks.map(([bi, kind, s]) => {
+      const raw = dec(s), v = new Float32Array(raw.length);
+      if (kind === 'r') { for (let i = 0; i < raw.length; i++) v[i] = raw[i] / 32767; return new T.QuaternionKeyframeTrack(R.bones[bi].n + '.quaternion', times, v); }
+      for (let i = 0; i < raw.length; i++) v[i] = raw[i] / 1000; return new T.VectorKeyframeTrack(R.bones[bi].n + '.position', times, v);
+    });
+    return (ZC[name] = new T.AnimationClip(name, (c.n - 1) / c.fps, tracks));
+  }
+  function girlClips(h) {   // 每款女特工第一次見到先砌（buildMeshyRig 一次，攞 clip，mesh 即刻丟）
+    if (GB[h] && GB[h] !== 'wait') return GB[h];
+    const id = { maid: 'ag_maid', student: 'ag_student' }[h];
+    if (GB[h] === 'wait' || !id || !window.MRIG || !MRIG[id] || !window.MCLIPS || !window.buildMeshyRig) return null;
+    GB[h] = 'wait';
+    setTimeout(() => {
+      try {
+        const names = [...new Set(Object.values(GIRL).map((g) => g[0]))], R = buildMeshyRig(MRIG[id], MCLIPS, names), out = {};
+        for (const n of names) if (R.actions[n]) out[n] = R.actions[n].getClip();
+        R.mesh.geometry.dispose(); if (R.mesh.material.map) R.mesh.material.map.dispose(); R.mesh.material.dispose(); GB[h] = out;
+      } catch (e) { console.warn('net2 clips', e.message); GB[h] = {}; }
+    }, 60);
+    return null;
+  }
+  function remoteAct(pid, code) {
+    const R = remotes.get(pid); if (!R || !R.m || R.dead) return;
+    const M = R.m, dur = DUR[code] || 0.5; let clip, t0, t1, loop = false;
+    if (M.hero === 'zy') {
+      clip = zyClip(ZY[code]); if (!clip) return; const D = clip.duration;
+      if (code === 'hu' || code === 'dg') { t0 = 0; t1 = Math.min(D, 0.9); } else if (code === 'ko') { t0 = 0; t1 = D; } else { t0 = Math.max(0, D / 2 - 0.45); t1 = Math.min(D, D / 2 + 0.45); }
+      loop = code === 'mu';
+    } else { const g = GIRL[code], bank = girlClips(M.hero); if (!g || !bank || !bank[g[0]]) return; clip = bank[g[0]]; t0 = g[1]; t1 = g[2]; loop = !!g[3]; }
+    const key = 'act:' + clip.name; let a = M.actions[key]; if (!a) a = M.actions[key] = M.mixer.clipAction(clip);
+    for (const k in M.actions) if (M.actions[k] !== a) M.actions[k].stop();
+    a.reset(); a.play(); a.timeScale = 0; a.time = t0;
+    R.act = { a, t0, t1, dur, t: 0, loop, code, fx: 0 }; R.anim = null;
+  }
+  function musouFx(R, X, dt) {   // 其他人嘅特工無雙：周圍閃光 + 3 秒嗰下大爆（淨係畫，唔扣血）
+    const A = api0(); if (!A || !A.ROOT.visible) return;
+    const x = R.root.position.x, z = R.root.position.z, r = (a, b) => a + Math.random() * (b - a);
+    if ((X.fx -= dt) <= 0 && X.t < 3) { X.fx = 0.18; for (let k = 0; k < 8; k++) { const a = Math.random() * Math.PI * 2; A.emit(x + Math.cos(a) * 2.5, 1 + r(0, 1.5), z + Math.sin(a) * 2.5, -Math.sin(a) * 9, 2, Math.cos(a) * 9, .3, 1.2, 0x8fd0ff, 0, 2); } }
+    if (X.t >= 3 && !X.boom) { X.boom = 1; for (let k = 0; k < 60; k++) { const a = Math.random() * Math.PI * 2, s = r(8, 26); A.emit(x, 1.5, z, Math.cos(a) * s, r(2, 12), Math.sin(a) * s, r(.5, 1.1), r(1, 2.2), Math.random() < .5 ? 0xffd060 : 0xffffff, 8, 1.5); } }
+  }
+
+  // ---------- 每格：畫其他玩家（伺服器時間 − 150 ms，兩個 snapshot 之間 lerp）----------
+  function stepRemotes(dt) {
+    if ($('nticker').firstChild && (tickerT -= dt) < 0) { tickerT = 0.5; placeTicker(); }
+    if (!room || clockOff === null) return;
+    const rt = performance.now() + clockOff - DELAY;
+    const ts = 2 * Math.tan(camera.fov * Math.PI / 360) * (innerHeight < 500 ? 22 : 26) / innerHeight;
+    for (const R of remotes.values()) {
+      const b = R.buf; if (!b.length) continue;
+      while (b.length > 2 && b[1].t <= rt) b.shift();
+      const s0 = b[0], s1 = b.length > 1 ? b[1] : b[0];
+      let x = s1.x, z = s1.z, y = s1.y, h = s1.h;
+      if (rt <= s0.t) { x = s0.x; z = s0.z; y = s0.y; h = s0.h; }
+      else if (b.length > 1 && rt < s1.t && Math.abs(s1.x - s0.x) + Math.abs(s1.z - s0.z) > 80) R.first = true;   // 瞬移（地鐵 / 醒返）：唔好滑過去
+      else if (b.length > 1 && rt < s1.t) { const f = (rt - s0.t) / Math.max(1, s1.t - s0.t); x = s0.x + (s1.x - s0.x) * f; z = s0.z + (s1.z - s0.z) * f; y = s0.y + (s1.y - s0.y) * f; h = lerpA(s0.h, s1.h, f); }
+      const hidden = s1.a === 2; R.root.visible = !hidden; if (hidden) { R.first = true; continue; }
+      const d = R.first ? 0 : Math.hypot(x - R.x, z - R.z); R.first = false;
+      R.sp += (Math.min(20, d / Math.max(dt, 1e-3)) - R.sp) * Math.min(1, dt * 5); R.x = x; R.z = z;
+      R.root.position.set(x, y, z); R.body.rotation.y = h; R.car.rotation.y = h;
+      const inCar = s1.a === 1; R.car.visible = inCar; R.body.visible = !inCar; R.tag.position.y = inCar ? 2.4 : 2.2;
+      if (R.m && R.m.hero !== 'zy' && !GB[R.m.hero]) girlClips(R.m.hero);   // 預先砌好女特工出招動作
+      if (R.act && R.m && !inCar) {
+        const X = R.act; X.t += dt; const k = X.loop ? (X.t / 0.6) % 1 : Math.min(1, X.t / X.dur);
+        X.a.time = X.t0 + (X.t1 - X.t0) * k; R.m.mixer.update(0);
+        if (X.code === 'mu') musouFx(R, X, dt);
+        if (X.t >= X.dur + (X.code === 'ko' ? 0.3 : 0)) { X.a.stop(); R.act = null; R.anim = null; }
+      } else if (R.m && !inCar) {   // 同 open.js 主角一樣：紳士用 run（慢啲播）；女特工 gait(速度)
+        if (R.act) { R.act.a.stop(); R.act = null; R.anim = null; }
+        const M = R.m, g = R.sp > 0.35 ? (M.gait ? M.gait(R.sp) : ['run', 0.45 + R.sp / 6.5 * 0.75]) : ['idle', 1], to = M.actions[g[0]] || M.actions.idle;
+        if (R.anim !== g[0]) { const from = M.actions[R.anim]; to.reset().play(); if (from && from !== to) to.crossFadeFrom(from, 0.2, false); R.anim = g[0]; }
+        to.timeScale = g[1]; M.mixer.update(dt);
+      } else if (R.p && !inCar) { setAnim(R, R.sp > 0.35 ? 'walk' : 'idle'); if (R.anim === 'walk') R.p.actions.walk.timeScale = Math.max(0.6, Math.min(3, R.sp / 1.25)); R.p.mixer.update(dt); }
+      R.tag.visible = camera.position.distanceToSquared(R.root.position) < 300 * 300;
+      R.tag.scale.set(ts * 4, ts, 1);
+    }
+  }
+  // 大家入開放世界都喺同一個路邊出世：入去嗰一刻按自己嘅玩家 id 移開 1.5–3 米（揀冇樓、冇水嘅位）
+  let wasOpen = false;
+  function spreadSpawn() {
+    const H = OPEN.hero, a = (me * 2.39996) % (Math.PI * 2), r = 1.5 + (me % 3) * 0.75;
+    for (let k = 0; k < 8; k++) { const aa = a + k * Math.PI / 4, x = H.x + Math.sin(aa) * r, z = H.z + Math.cos(aa) * r;
+      if (!(OPEN.solid && OPEN.solid(x, z))) { H.x = x; H.z = z; return; } }
+  }
+  const step0 = G.step;
+  G.step = function (dt) {
+    step0.call(this, dt);
+    try {
+      const isOpen = !!(window.OPEN && OPEN.active && !OPEN.inCar); if (isOpen && !wasOpen && room && me) spreadSpawn(); wasOpen = isOpen;
+      netStep(dt); stepRemotes(dt);
+    } catch (e) { console.error('net2.js', e); }
+  };
+
+  // ---------- 聊天 ----------
+  function openChat(on) {
+    chatOpen = on && !!room; $('nchat').hidden = !chatOpen;
+    if (chatOpen) { whoList(); unread = 0; badge(); $('nticker').textContent = ''; const l = $('nlist'); l.scrollTop = l.scrollHeight; clearKeys(); if (!matchMedia('(pointer:coarse)').matches) $('ninp').focus(); }
+    else $('ninp').blur();
+  }
+  const DIRS = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'];   // 遊戲座標：北 = −z、東 = +x
+  function myPos() {
+    const O = window.OPEN, CM = window.HKC_CAM, m = CM ? CM.mode : '';
+    if (O && O.active) { const c = O.inCar ? O.car : O.hero; return { x: c.x, z: c.z }; }
+    if (m === 'walk') return { x: CM.wx, z: CM.wz };
+    return CM ? { x: CM.tx, z: CM.tz } : null;
+  }
+  function whoList() {
+    const w = $('nwho'); if (!chatOpen || !room) return;
+    const me0 = myPos(), L = NET.positions();
+    if (!L.length) { w.textContent = '房入面暫時得你一個'; return; }
+    w.textContent = '';
+    for (const q of L) {
+      const r = typeof nearestRoad === 'function' ? nearestRoad(q.x, q.z) : null, st = r && r.name && r.name[0] ? r.name[0] : '';
+      let where = q.hidden ? '航拍緊（未入開放世界）' : st || '（冇路名）';
+      if (me0 && !q.hidden) { const dx = q.x - me0.x, dz = q.z - me0.z, d = Math.hypot(dx, dz), k = Math.round(((Math.atan2(dx, -dz) * 180 / Math.PI) + 360) % 360 / 45) % 8;
+        where += d < 15 ? '（就喺你隔籬）' : `（${DIRS[k]}面 ${d < 1000 ? Math.round(d) + ' 米' : (d / 1000).toFixed(1) + ' 公里'}）`; }
+      const wq = W.get(q.pid), s = wq && wq.heat > 0 ? ' ' + '★'.repeat(Math.min(5, Math.ceil(wq.heat - 1e-6))) : '';
+      const row = el('div'), dot = el('i'), nm = el('b', '', q.name); dot.style.background = q.col;   // textContent：名唔會當 HTML
+      row.append(dot, nm, s + '：' + where); w.append(row);
+    }
+  }
+  setInterval(whoList, 1000);
+  function badge() { const b = $('nbadge'); b.hidden = !unread; b.textContent = unread > 9 ? '9+' : unread; }
+  function sysLine(text, err) { const l = $('nlist'), d = el('div', err ? 'ns ne' : 'ns', text); l.append(d); l.scrollTop = l.scrollHeight; if (!chatOpen) tick(el('div', '', text)); }
+  function placeTicker() {
+    const r = $('omis') && $('omis').getBoundingClientRect(), b = r && r.height ? r.bottom + 8 : 0;
+    $('nticker').style.top = Math.max(innerHeight * 0.52, b) + 'px';
+  }
+  function tick(node) {
+    const t = $('nticker'); t.append(node); while (t.children.length > 3) t.firstChild.remove(); placeTicker();
+    setTimeout(() => { node.style.opacity = 0; setTimeout(() => node.remove(), 900); }, 8000);
+  }
+  function addMsg(m, quiet) {
+    const [mid, pid, name, text] = m; if (shown.has(mid) || muted.has(pid)) return; shown.add(mid);
+    const l = $('nlist'), d = el('div', pid ? 'nm' : 'ns'); d.dataset.pid = pid;
+    if (pid) { const n = el('span', 'nn', name); n.style.color = COLS[pid % COLS.length]; if (pid !== me) n.onclick = (e) => menuFor(pid, name, e); d.append(n); }
+    d.append(document.createTextNode(unesc(text))); l.append(d); while (l.children.length > 80) l.firstChild.remove();
+    l.scrollTop = l.scrollHeight;
+    if (pid === me) pendingChat = '';
+    if (quiet || chatOpen) return;
+    if (pid && pid !== me) { unread++; badge(); }
+    const t = el('div'); if (pid) { const n = el('b', '', name + '：'); n.style.color = COLS[pid % COLS.length]; t.append(n); } t.append(document.createTextNode(unesc(text))); tick(t);
+  }
+  $('nform').onsubmit = (e) => {
+    e.preventDefault(); const inp = $('ninp'), v = inp.value.trim(); if (!v || !room) return;
+    inp.value = '';
+    if (send([3, v])) pendingChat = v; else { sysLine(ERR.network, true); inp.value = v; }
+  };
+  $('ninp').addEventListener('focus', clearKeys);
+  addEventListener('keydown', (e) => {   // 電腦：Enter 開聊天
+    if (e.key === 'Enter' && room && !chatOpen && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && $('nmodal').hidden) { e.preventDefault(); openChat(true); $('ninp').focus(); }
+  });
+  function menuFor(pid, name, ev) {
+    ev.stopPropagation(); const old = $('nmenu'); if (old) old.remove();
+    const m = el('div'); m.id = 'nmenu'; m.addEventListener('pointerdown', (e) => e.stopPropagation());
+    m.style.left = Math.min(innerWidth - 190, ev.clientX) + 'px'; m.style.top = Math.min(innerHeight - 250, ev.clientY) + 'px';
+    const close = () => m.remove(), btn = (t, f, g) => { const b = el('button', g ? 'nbtn g' : 'nbtn', t); b.onclick = f; m.append(b); };
+    m.append(el('b', '', name));
+    btn(muted.has(pid) ? '取消靜音 Unmute' : '靜音 Mute', () => {
+      const on = !muted.has(pid); on ? muted.add(pid) : muted.delete(pid); close();
+      if (on) for (const d of [...$('nlist').children]) if (d.dataset.pid == pid) d.remove();
+      sysLine(on ? `已經靜音 ${name}（你睇唔到佢講嘢）` : `已經取消靜音 ${name}`);
+      send([4, pid, on]);
+    });
+    btn('舉報 Report', () => {
+      m.textContent = ''; m.append(el('b', '', `舉報 ${name}：原因`));
+      for (const [code, t] of [['swear', '講粗口'], ['bully', '欺凌 / 講人壞話'], ['spam', '洗版'], ['personal', '問人私人資料'], ['other', '其他']])
+        btn(t, () => { close(); if (!send([5, pid, code])) sysLine(ERR.network, true); });
+      btn('取消', close, true);
+    });
+    btn('取消', close, true);
+    document.body.append(m); setTimeout(() => addEventListener('pointerdown', close, { once: true }), 0);
+  }
+
+  // ---------- 對外（open.js 小地圖 / 玩家列表、breakables.js 補血、測試）----------
+  const NET = window.NET = {
+    get room() { return room; }, get me() { return me; }, get mission() { return null; }, cf: true,
+    players: () => [...names].map(([pid, name]) => ({ pid, name, hero: heroOf(pid) })),
+    positions: () => [...remotes.values()].filter((R) => R.buf.length && names.has(R.pid)).map((R) => { const b = R.buf[R.buf.length - 1];
+      return { pid: R.pid, name: unesc(names.get(R.pid)), x: b.x, z: b.z, hidden: b.a === 2, col: COLS[R.pid % COLS.length] }; }),
+    heal: (v) => { if (hi && v > 0) { healGrace = performance.now() + 600; send([7, Math.max(1, Math.min(80, Math.round(v)))]); } },
+    earn: () => {}, defeat: () => {}, showBoard: () => {},
+    sendEvent: () => Promise.reject(Object.assign(new Error('not_supported'), { code: 'not_supported' })),   // 合作任務：暫時只有 PA 版（net.js）有
+    onEvent: null, onMission: null,
+    snap: (now) => (now === undefined ? [...SNAPS.keys()] : SNAPS.get(now) || null),   // 測試：伺服器警察 snapshot（同一個 now = 同一個 broadcast）
+    drop: () => { if (ws) ws.close(4000, 'test drop'); },   // 測試：模擬斷線（會自動重連）
+    debug: () => ({ room: room && room.id, me, rtt: Math.round(rtt), status: $('ndot').className, ws: ws ? ws.readyState : -1, hi, clockOff, cnt: Object.assign({}, CNT, { secs: (performance.now() - CNT.since) / 1000 }),
+      remotes: [...remotes.values()].map((R) => ({ pid: R.pid, name: R.name, x: +R.x.toFixed(2), z: +R.z.toFixed(2), visible: R.root.visible, anim: R.act ? 'act:' + R.act.code : R.anim, hero: R.want, model: R.m ? R.m.hero : R.p ? 'ped' : 'capsule' })),
+      police: [...E.values()].map((e) => { const s = lastB(e.buf); return { id: e.id, slot: e.slot, kind: e.kind, tgt: e.tgt, hp: e.hp, x: s && +s.x.toFixed(2), z: s && +s.z.toFixed(2), st: s && s.st }; }),
+      wanted: [...W].map(([pid, w]) => [pid, w.heat, w.seen, w.hp]), chat: [...$('nlist').children].map((d) => d.textContent) }),
+  };
+
+  // ---------- 開始 ----------
+  showBar(false);
+  if (!SERVER) showLogin(ERR.no_server); else if (tok) showRooms(); else showLogin();
+})();

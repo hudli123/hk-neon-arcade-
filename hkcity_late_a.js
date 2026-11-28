@@ -1552,7 +1552,7 @@ window.BRAWL = (() => {
 const $ = (id) => document.getElementById('ag-' + id);
 // ---------- 語言：中文 / English（CrazyGames 要英文；?lang=zh|en 或跟瀏覽器）----------
 const LANG = 'zh';
-const HOOK = { free: false, bg: false, quiet: false, objHit: null, kill: null, solid: null, gy: null, camK: 0, camH: 0 };   // freefight.js 設定（風暴任務唔用）
+const HOOK = { free: false, bg: false, quiet: false, objHit: null, kill: null, solid: null, gy: null, camK: 0, camH: 0, puppet: null, act: null };   // freefight.js 設定（風暴任務唔用）
 const CG = true;   // 只用 CC0 音效
 const TX = {
   zh: { title: '紳士特工', sub: '和聯勝、老潮、冧巴三大幫會喺九龍搞事。一個西裝特工話唔得。', start: '出動', again: '再出動', rotate: '請將手機打橫玩 ↻', face: '特工',
@@ -2542,11 +2542,12 @@ function doHit(range, arc, dmg, kb, launch, opts = {}) {
   return n;
 }
 function hitSoldier(i, dmg, kb, launch, dx, dz, opts) {
-  S.hp[i] -= dmgHook(i, dmg * (opts.musou ? 1.4 : 1), opts); S.flash[i] = 0.08; S.token[i] = 0; S.eng[i] = 1;
+  if (!HOOK.puppet) S.hp[i] -= dmgHook(i, dmg * (opts.musou ? 1.4 : 1), opts); S.flash[i] = 0.08; S.token[i] = 0; S.eng[i] = 1;
   const px = S.x[i], py = S.y[i] + 1.4, pz = S.z[i];
   const ns = opts.musou ? 2 : 7;
   for (let k = 0; k < ns; k++) emit(px, py, pz, dx * rand(3, 9) + rand(-4, 4), rand(1, 7), dz * rand(3, 9) + rand(-4, 4), rand(.15, .35), rand(.5, 1), k < 3 && !opts.musou ? 0xffffff : opts.musou ? 0xffa030 : 0x9fd4ff, 14, 3);
   if (!opts.musou || Math.random() < 0.3) emit(px, py, pz, 0, 0, 0, 0.12, opts.musou ? 2.5 : 4.5, opts.musou ? 0xc07020 : 0xbfe6ff);
+  if (HOOK.puppet) return;
   if (S.hp[i] <= 0) { killSoldier(i, dx, dz, Math.max(kb, 5) + (launch ? 4 : 0)); return; }
   if (guardHook(i, opts, dx, dz)) return;   // 巨漢格擋：唔會硬直
   S.vx[i] = dx * kb * 2.2; S.vz[i] = dz * kb * 2.2;
@@ -2590,6 +2591,7 @@ function startMove(def, kind, idx) {
   if (tgt) { const want = Math.atan2(tgt[0] - player.x, tgt[1] - player.z); if (Math.abs(angDiff(want, player.yaw)) < 1.6 || !(IN.mx || IN.my)) player.yaw = want; }
   if (IN.mx || IN.my) player.yaw = moveYaw();
   SND.swing(kind === 'charge'); if (kind === 'charge') SND.charge();
+  if (HOOK.act) HOOK.act((kind === 'charge' ? 'c' : 'l') + idx);
 }
 function nearestEnemy(r) {
   let best = null, bd = r * r;
@@ -2623,7 +2625,7 @@ function stepPlayer(dt) {
   if (IN.atkHeld && p.st === 'attack' && p.t > p.move.dur * 0.55 && !p.queued) p.queued = 'N';
 
   if (IN.musou && p.musou >= 100 && p.st !== 'musou') {
-    p.st = 'musou'; p.t = 0; p.move = null; p.musou = 0; musouT = 0; p.vy = 0;
+    p.st = 'musou'; p.t = 0; p.move = null; p.musou = 0; musouT = 0; p.vy = 0; if (HOOK.act) HOOK.act('mu');
     banner(CHAR === 'gy' ? TX.musouG : TX.musou, CHAR === 'gy' ? '#8dffb8' : '#ffd24a'); flash(0.7); SND.musou(); hitstop = 0.25; dragonGroup.visible = false; dragonBase = Math.atan2(Math.cos(camYaw), Math.sin(camYaw)) - 1;
   }
   switch (p.st) {
@@ -2632,7 +2634,7 @@ function stepPlayer(dt) {
         const want = moveYaw(); p.yaw += angDiff(want, p.yaw) * Math.min(1, dt * 14);
         const sp = ACT.speed * Math.min(1, Math.hypot(IN.mx, IN.my)); p.x += Math.sin(want) * sp * dt; p.z += Math.cos(want) * sp * dt; p.st = 'run'; p.runT += dt * sp * 1.1;
       } else p.st = 'idle';
-      if (!grounded) { if (IN.atk) { p.st = 'dive'; p.t = 0; p.vy = -4; SND.swing(true); } break; }
+      if (!grounded) { if (IN.atk) { p.st = 'dive'; p.t = 0; p.vy = -4; SND.swing(true); if (HOOK.act) HOOK.act('dv'); } break; }
       if (IN.jump) { p.vy = 12; p.y = 0.01; SND.jump(); break; }
       if (IN.dodge) { startDodge(); break; }
       if (IN.atk || (IN.atkHeld && p.comboOpen < -0.15)) {
@@ -2718,7 +2720,7 @@ function stepPlayer(dt) {
   for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) items.splice(i, 1);
 }
 function startDodge() {
-  const p = player; p.st = 'dodge'; p.t = 0; p.inv = 0.36; p.move = null; p.step = 0;
+  const p = player; p.st = 'dodge'; p.t = 0; p.inv = 0.36; p.move = null; p.step = 0; if (HOOK.act) HOOK.act('dg');
   const y = IN.mx || IN.my ? moveYaw() : p.yaw + Math.PI; p.dodgeX = Math.sin(y); p.dodgeZ = Math.cos(y); if (IN.mx || IN.my) p.yaw = y;
   SND.noise(0.25, 0.2, 800, 200);
 }
@@ -2727,6 +2729,7 @@ function startDodge() {
 const GRID = 2.2, grid = new Map();
 let tokenT = 0;
 function stepSoldiers(dt) {
+  if (HOOK.puppet) { for (let i = 0; i < NMAX; i++) if (S.alive[i]) S.flash[i] -= dt; HOOK.puppet(dt); return; }
   const p = player;
   // 每 0.4 秒分配「出手權」俾最近幾個
   tokenT -= dt;
@@ -3395,6 +3398,11 @@ function bgmStop() { if (BGM.cur) BGM.el[BGM.cur].pause(); BGM.cur = null; }
 }; }
 { const start1 = GAME.start; GAME.start = (c) => { BGM.run++; const f = BGM.el[['ninjas', 'rock'][BGM.run % 2]]; if (f) f.currentTime = 0; return start1(c); }; }
 { const hb1 = hitBoss; hitBoss = function (...a) { if (SND.ok('clash', 0.12)) SND.sample('clash', 0.45, 0.9 + Math.random() * 0.2); return hb1.apply(this, a); }; }   // 打中 boss：刀劍碰撞聲
+function hurtNet(dmg, fx, fz, hp) {
+  if (player.inv <= 0 && player.st !== 'musou' && GAME.state === 'play') hurtPlayer(dmg, fx, fz, false);
+  if (GAME.state === 'play') { player.hp = Math.max(0, hp); if (player.hp <= 0) GAME.over(false); }
+}
+function puppetKill(i, dx, dz) { if (!S.alive[i]) return; S.alive[i] = 0; shatter(S.x[i], S.y[i], S.z[i], dx, dz, 7, KIND_PAL[S.kind[i]] || SOLDIER_PAL, 16); SND.shatter(); }
 function stepBg(dt) {   // 自由行（freefight.js）：主角由 open.js 控制，幫會喺背景追 / 搵人；唔郁鏡頭、唔讀輸入
   HOOK.bg = true; GAME.t += dt;
   stepSoldiers(dt); stepParticles(dt); stepChunks(dt); stepRings(dt);
@@ -3876,7 +3884,7 @@ const COPS = (() => {   // 自由行警察（games/agent/agent_meshy.js 搬過�
 
     return { GAME, player, S, SND, get kos() { return kos; }, setArena(x, z, r, gates, yaw) { CX = x; CZ = z; ARENA = r; GATES = gates; START_YAW = yaw; },
       setTarget(n) { KO_TARGET = n; }, setMission, get won() { return WON; }, bgmStop, ROOT, layout, hero, setHero: HEROF.setHero, copsInit: COPS.init,
-      HOOK, IN, keys, spawn: spawnSoldier, stepBg, emit, get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; },   // freefight.js 用
+      HOOK, IN, keys, spawn: spawnSoldier, stepBg, emit, hurtNet, puppetKill, get camYaw() { return camYaw; }, set camYaw(v) { camYaw = v; },   // freefight.js 用
       inject(f) { return eval('(' + f + ')')(); } };   // v43 時空裂縫（rift_code.js）：喺 engine 入面行（睇到 / 改到 player、boss、stepBoss…）；淨係 timerift.js 用
   }
   function start(x, z, r, gates, yaw, target, mission) {
