@@ -5775,6 +5775,7 @@ body.open #nchat{top:50px}
 
   // ---------- 伺服器警察（木偶）：id → engine 嘅士兵格（BRAWL.api.S）；位置 / 動作由伺服器嚟，本機唔行 AI ----------
   function setEnemies(list, t) {
+    if (!puppetOurs()) releaseAll();
     const seen = new Set();
     for (const [id, kind, x, z, yaw, hp, st, y, tgt, eng] of list) {
       seen.add(id); let e = E.get(id);
@@ -5804,11 +5805,9 @@ body.open #nchat{top:50px}
     return -1;
   }
   const lastB = (b) => b[b.length - 1];
-  let lastPuppetT = 0;
   function puppet(dt) {   // storm_engine stepSoldiers（HOOK.puppet）每格叫：將伺服器警察寫入 S
     const A = api0(); if (!A || clockOff === null) return;
-    const pn = performance.now(); if (pn - lastPuppetT > 400) releaseAll();   // 唔郁咗一排先叫返：啲格可能俾 GAME.start 重用咗，全部對應作廢
-    lastPuppetT = pn;
+    const pn = performance.now();
     const S = A.S, rt = pn + clockOff - DELAY, solid = window.OPEN && OPEN.solid;
     for (const e of E.values()) {
       const i = slotFor(e, S); if (i < 0) continue;
