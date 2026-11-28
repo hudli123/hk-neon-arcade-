@@ -3942,7 +3942,7 @@ window.BRK = (() => {
     const A = window.BRAWL && BRAWL.api, P = me(), foodCan = P && A && !(cam.mode === 'open' && OPEN.inCar), cnt = [0, 0, 0, 0];
     for (let i = FL.length - 1; i >= 0; i--) { const f = FL[i]; f.t += dt;
       if (foodCan && Math.hypot(P.x - f.x, P.z - f.z) < 1.3 && A.player.hp < A.player.max) {   // 執到：回血（滿血就留喺度）
-        const F = FOOD[f.k], got = Math.min(F.hp, A.player.max - A.player.hp); A.player.hp += got; if (A.SND.ctx) A.SND.pickup(); pop(`${F.e} ${F.n} +${Math.round(got)} 體力`); FL.splice(i, 1); continue; }
+        const F = FOOD[f.k], got = Math.min(F.hp, A.player.max - A.player.hp); A.player.hp += got; if (got > 0 && window.NET && NET.heal) NET.heal(got); if (A.SND.ctx) A.SND.pickup(); pop(`${F.e} ${F.n} +${Math.round(got)} 體力`); FL.splice(i, 1); continue; }
       if (f.t > FOOD_LIFE) FL.splice(i, 1); }
     const halo = HALO; let n = 0;
     for (const f of FL) { const F = FOOD[f.k], blink = f.t > FOOD_LIFE - 5 && Math.floor(f.t * 6) % 2, y = f.y + 0.55 + 0.12 * Math.sin(GAME.t * 3 + f.ph);
@@ -4139,7 +4139,7 @@ body.touch.ff-fight.vend-near #obE{display:flex!important;bottom:124px}   /* 手
     if (OPEN.money < dk.p) { S.last = { k, ok: false, why: 'money' }; pop(`💸 唔夠錢：${dk.n} 要 $${dk.p}，你得 $${OPEN.money}`, '#ff8a6a'); if (snd) snd.tone(150, 0.18, 'square', 0.06, 0.8); draw(); return false; }
     if (!h && !m) { S.last = { k, ok: false, why: 'full' }; pop(inSession() ? `${dk.e} 而家唔使飲住（${dk.hp && !dk.mu ? '體力' : dk.mu && !dk.hp ? '無雙' : '體力同無雙'}已經滿）` : `${dk.e} 冇 ★ 時體力本身已經滿${dk.mu ? '・無雙都儲滿咗' : ''}`, '#ffd23f'); if (snd) snd.tone(300, 0.1, 'triangle', 0.05); draw(); return false; }
     OPEN.addMoney(-dk.p); S.bought++; S.spent += dk.p; S.cd = 0.8;
-    if (inSession()) { const P = a.player; P.hp += h; P.musou = Math.min(100, P.musou + m);
+    if (inSession()) { const P = a.player; P.hp += h; if (h > 0 && window.NET && NET.heal) NET.heal(h); P.musou = Math.min(100, P.musou + m);
       const hb = $('ag-hpb'), mb = $('ag-msb'); if (hb) hb.firstElementChild.style.width = (P.hp / P.max * 100) + '%'; if (mb) { mb.firstElementChild.style.width = P.musou + '%'; mb.classList.toggle('full', P.musou >= 100); } }
     else { S.bank = Math.min(100, S.bank + m); saveBank(); }
     S.last = { k, ok: true, hp: h, mu: m, price: dk.p, session: inSession(), bank: S.bank };
