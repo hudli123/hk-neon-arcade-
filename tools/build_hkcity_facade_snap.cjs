@@ -20,24 +20,24 @@ function section(start, stop) {
   return app.slice(a, b);
 }
 const ctx = { performance, atob, console, location: { search: '' }, FSNAP: null };
+// SIGNPACK must come from the real embedded script (regex above): its `r` aspect
+// ratios decide which packMat signs get skipped, so the index order matches the page.
 ctx.window = ctx;
 vm.createContext(ctx);
 const run = c => vm.runInContext(c, ctx);
 
 run(scripts.find(s => s.includes('SPDX-License-Identifier: MIT') && s.includes('WebGLRenderer')));
-let readingMap = false;
 for (const s of scripts) {
-  if (s.startsWith('__J.push(`{"tiles"')) { run('window.__J=[]'); readingMap = true; }
-  if (readingMap && (s.startsWith('__J.push') || s.includes('window.CITY = JSON.parse'))) run(s);
-  if (s.includes('window.CITY = JSON.parse')) readingMap = false;
-  if (/window\.(BSHOP|BSHOP_LANE|KERB|SHOPS|BFACE) =/.test(s) && s.length > 1000) run(s);
+  if (s.startsWith('__J.push') || s.startsWith('window.__J')) run(s);
+  if (s.includes('window.CITY = JSON.parse') || s.includes('window.SIGNPACK = JSON.parse')) run(s);
+  if (/window\.(BSHOP|BSHOP_LANE|KERB|SHOPS|BFACE|SIGNPACK) =/.test(s) && s.length > 1000) run(s);
 }
 run(fs.readFileSync(path.join(root, 'hkcity_geometry.js'), 'utf8'));
 run(section('function b64i16', '// ---------- 天空'));
 run(section('let onSidewalk', '// Meshy 路邊嘢'));
 run('{' + section('  const COL = [0x60636a', '  const flat =') +
   '{' + section('    const CS = 8, gkey', '  if (window.KERB && KERB.mh)') + '}');
-run('const LIFT=0.1;' + section('const GS = 20', '// ---------- 路邊嘢'));
+run('const LIFT = +((location.search.match(/[?&]lift=([\\d.]+)/) || [])[1] || 0);' + section('const GS = 20', '// ---------- 路邊嘢'));
 run(section('function nearestRoad(x, z)', '  return best;') + '  return best;\n}');
 run(section('const WBOX = WAT.map', 'const SHOPF = (() => {'));
 
@@ -60,7 +60,7 @@ const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
 const tiles = JSON.parse(TILES);
 
 // ---- tile meshes (same parse as loadTile in hkcity.html) ----
-const LIFT = 0.1;
+const LIFT = +((process.env.LIFT || 0) * 1);
 const tileCache = new Map();
 function tileTris(ti) {
   if (tileCache.has(ti)) return tileCache.get(ti);
