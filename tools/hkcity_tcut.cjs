@@ -71,8 +71,10 @@ function init(root) {
     .replace('if (cut) { t.tcR1++;', 'if (cut) { DBG.push(q, \'R1\'); t.tcR1++;')
     .replace('if (mx <= HY) { t.tcR2++;', 'if (mx <= HY) { DBG.push(q, \'R2\'); t.tcR2++;')
     .replace('else { clips.push(q); t.tcR2c++; }', 'else { clips.push(q); DBG.push(q, \'R2c\'); t.tcR2c++; }')
+    .replace('if (o.mx <= HY) { t.tcR3++;', 'if (o.mx <= HY) { DBG.push(o.q, \'R3\'); t.tcR3++;')
+    .replace('else { clips.push(o.q); t.tcR3c++; }', 'else { clips.push(o.q); DBG.push(o.q, \'R3c\'); t.tcR3c++; }')
     .replace('else t.tcH++;', 'else { t.tcH++; DBG.push(q, \'half\'); }');
-  for (const probe of ["DBG.push(q, 'R1')", "DBG.push(q, 'R2')", "DBG.push(q, 'R2c')", "DBG.push(q, 'half')"])
+  for (const probe of ["DBG.push(q, 'R1')", "DBG.push(q, 'R2')", "DBG.push(q, 'R2c')", "DBG.push(o.q, 'R3')", "DBG.push(o.q, 'R3c')", "DBG.push(q, 'half')"])
     if (!dbgBody.includes(probe)) throw Error('TCUT dbg patch failed: ' + probe);
 
   const tiles = ctx.CITY.tiles.map((t, i) => ({ ...t, i }));
@@ -88,7 +90,7 @@ function init(root) {
     const uv = new Uint16Array(buf.buffer, buf.byteOffset + o, nv * 2); o += nv * 4;
     const nrm = new Int8Array(buf.buffer, buf.byteOffset + o, nv * 3); o += nv * 3 + (4 - nv * 3 % 4) % 4; o += (4 - o % 4) % 4;
     const idx = new Uint32Array(buf.buffer, buf.byteOffset + o, hdr.ni);
-    const t = { tc2: 0, tcR1: 0, tcR2: 0, tcR2c: 0, tcH: 0, tc: 0, tcms: 0 }, DBG = [];
+    const t = { tc2: 0, tcR1: 0, tcR2: 0, tcR2c: 0, tcR3: 0, tcR3c: 0, tcH: 0, tc: 0, tcms: 0 }, DBG = [];
     ctx.t = t; ctx.DBG = DBG; ctx.TCV = tcv;
     if (tcv > 0) {
       ctx.__p = pos; ctx.__u = uv; ctx.__n = nrm; ctx.__i = idx;

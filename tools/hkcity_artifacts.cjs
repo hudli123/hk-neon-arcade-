@@ -44,7 +44,7 @@ function fpInfo(x, z) {   // {inFoot, edgeD}
   return { inFoot, edgeD };
 }
 const empty = () => ({ tris: 0, area: 0 });
-const city = { kept: empty(), cut: empty(), cutR1: empty(), cutR2: empty(), cutR2c: empty(), F1: empty(), F2: empty(), F3: empty(), F4: empty(), F5: empty() };
+const city = { kept: empty(), cut: empty(), cutR1: empty(), cutR2: empty(), cutR2c: empty(), cutR3: empty(), cutR3c: empty(), F1: empty(), F2: empty(), F3: empty(), F4: empty(), F5: empty() };
 const perTile = [], cells = new Map();   // F1 area per 8 m cell
 const bladeCells = new Map();   // falsifier (a): cut tris that look like real walls, per 8 m cell
 let anchors = [];   // falsifier (b): snapped bay/sign anchor points
@@ -86,17 +86,17 @@ for (const t of list) {
   const g = T.tileGeom(t.s, TCV);
   const { pos, idx, pos0, idx0, S, cx, cz, DBG, t: tc } = g;
   const rec = {};
-  for (const k of ['kept', 'cut', 'cutR1', 'cutR2', 'cutR2c', 'F1', 'F2', 'F3', 'F4', 'F5']) { rec[k] = empty(); }
-  rec.cutR1.tris = tc.tcR1; rec.cutR2.tris = tc.tcR2; rec.cutR2c.tris = tc.tcR2c;
-  city.cutR1.tris += tc.tcR1; city.cutR2.tris += tc.tcR2; city.cutR2c.tris += tc.tcR2c;
+  for (const k of ['kept', 'cut', 'cutR1', 'cutR2', 'cutR2c', 'cutR3', 'cutR3c', 'F1', 'F2', 'F3', 'F4', 'F5']) { rec[k] = empty(); }
+  rec.cutR1.tris = tc.tcR1; rec.cutR2.tris = tc.tcR2; rec.cutR2c.tris = tc.tcR2c; rec.cutR3.tris = tc.tcR3; rec.cutR3c.tris = tc.tcR3c;
+  city.cutR1.tris += tc.tcR1; city.cutR2.tris += tc.tcR2; city.cutR2c.tris += tc.tcR2c; city.cutR3.tris += tc.tcR3; city.cutR3c.tris += tc.tcR3c;
   const add = (k, area) => { rec[k].tris++; rec[k].area += area; city[k].tris++; city[k].area += area; };
   // cut tris: original indexing via DBG
   for (let i = 0; i < DBG.length; i += 2) {
     const q = DBG[i], rl = DBG[i + 1], v = tverts(pos0, idx0, S, cx, cz, q);
-    const area = rl === 'R2c' ? belowArea(v, 8) : tarea(v[0], v[1], v[2]);
+    const area = (rl === 'R2c' || rl === 'R3c') ? belowArea(v, 8) : tarea(v[0], v[1], v[2]);
     add('cut', area);
     if (CUTG || ANCH) for (let gx = Math.floor(Math.min(v[0][0], v[1][0], v[2][0]) / CGS); gx <= Math.floor(Math.max(v[0][0], v[1][0], v[2][0]) / CGS); gx++) for (let gz = Math.floor(Math.min(v[0][2], v[1][2], v[2][2]) / CGS); gz <= Math.floor(Math.max(v[0][2], v[1][2], v[2][2]) / CGS); gz++) cgMark(gx * CGS, gz * CGS);
-    if ((rl === 'R2' || rl === 'R2c') && Math.abs(tny(v[0], v[1], v[2])) < 0.05) {   // falsifier (a): 企喺行人路上嘅真直牆畀 R2 鏟走
+    if ((rl === 'R2' || rl === 'R2c' || rl === 'R3' || rl === 'R3c') && Math.abs(tny(v[0], v[1], v[2])) < 0.05) {   // falsifier (a): 企喺行人路上嘅真直牆畀 R2/R3 鏟走
       const lo = [...v].sort((p, q2) => p[1] - q2[1]).slice(0, 2);
       if (lo.every(p => onPave(p[0], p[2]) && clearBld(p[0], p[2], 0.75))) {
         const ck = Math.floor((v[0][0] + v[1][0] + v[2][0]) / 3 / CS) * 1e6 + Math.floor((v[0][2] + v[1][2] + v[2][2]) / 3 / CS);
@@ -132,12 +132,12 @@ for (const t of list) {
       if (pvAny && inN && outN) add('F5', area);
     }
   }
-  rec.tc = { tcR1: tc.tcR1, tcR2: tc.tcR2, tcR2c: tc.tcR2c, tcH: tc.tcH, tc: tc.tc, tcms: tc.tcms };
+  rec.tc = { tcR1: tc.tcR1, tcR2: tc.tcR2, tcR2c: tc.tcR2c, tcR3: tc.tcR3, tcR3c: tc.tcR3c, tcH: tc.tcH, tc: tc.tc, tcms: tc.tcms };
   perTile.push({ s: t.s, ...Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, v.tris != null ? { tris: v.tris, area: +v.area.toFixed(1) } : v])) });
 }
 
 const fmt = (o) => `${o.tris} tris / ${o.area.toFixed(0)} m²`;
-console.log(`rule ${RULE}: citywide kept ${fmt(city.kept)} | cut ${fmt(city.cut)} (R1 ${city.cutR1.tris} / R2 ${city.cutR2.tris} / R2c ${city.cutR2c.tris})`);
+console.log(`rule ${RULE}: citywide kept ${fmt(city.kept)} | cut ${fmt(city.cut)} (R1 ${city.cutR1.tris} / R2 ${city.cutR2.tris} / R2c ${city.cutR2c.tris} / R3 ${city.cutR3.tris} / R3c ${city.cutR3c.tris})`);
 for (const k of ['F1', 'F2', 'F3', 'F4', 'F5']) console.log(`  ${k}: ${fmt(city[k])}`);
 const topB = [...bladeCells.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, a]) => {
   const gx = Math.round(k / 1e6), gz = k - gx * 1e6, x = gx * CS + 4, z = gz * CS + 4, r = nearestRoad(x, z);
@@ -155,5 +155,30 @@ const topC = [...cells.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map((
 });
 console.log('\ntop 20 clusters (8 m) by F1 area:'); topC.forEach(c => console.log(`  (${c.x},${c.z})  ${c.area} m²  ${c.road}`));
 
-fs.writeFileSync(OUT, JSON.stringify({ rule: RULE, city, perTile, topTiles: topT, topCells: topC, topBlades: topB, falsB }, null, 1));
+// R3 blade patches: union R3/R3c-marked original tris by shared verts
+const patchList = [];
+{ const TCV = RULE === 'v2' ? 2 : 1;
+  for (const t of (ONLY ? tiles.filter(t => ONLY.includes(t.s)) : tiles)) {
+    const g = T.tileGeom(t.s, TCV), { pos0, idx0, S, cx, cz, DBG } = g;
+    const r3 = []; for (let i = 0; i < DBG.length; i += 2) if (DBG[i + 1] === 'R3' || DBG[i + 1] === 'R3c') r3.push(DBG[i]);
+    if (!r3.length) continue;
+    const vk2 = (V) => ((pos0[V] + 32768) * 65536 + pos0[V + 1] + 32768) * 65536 + pos0[V + 2] + 32768;
+    const par = r3.map((_, i) => i), find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, seen = new Map();
+    r3.forEach((q, i) => { for (const k of [0, 1, 2]) { const kk = vk2(idx0[q + k] * 3); if (seen.has(kk)) { const a = find(i), b = find(seen.get(kk)); if (a !== b) par[a] = b; } else seen.set(kk, i); } });
+    const P = new Map();
+    r3.forEach((q, i) => { const r0 = find(i); if (!P.has(r0)) P.set(r0, []); P.get(r0).push(q); });
+    for (const tris of P.values()) { let sx = 0, sz = 0;
+      for (const q of tris) for (const k of [0, 1, 2]) { sx += pos0[idx0[q + k] * 3] * S + cx; sz += pos0[idx0[q + k] * 3 + 2] * S + cz; }
+      patchList.push({ n: tris.length, x: +(sx / (tris.length * 3)).toFixed(1), z: +(sz / (tris.length * 3)).toFixed(1), sheet: t.s }); }
+  }
+  if (patchList.length) {
+    const sizes = patchList.map(p => p.n).sort((a, b) => a - b);
+    const med = sizes[Math.floor(sizes.length / 2)], p90 = sizes[Math.floor(sizes.length * 0.9)], mx = sizes[sizes.length - 1];
+    console.log(`\nR3 blade patches: ${patchList.length} — tris/patch median ${med}, p90 ${p90}, max ${mx}`);
+    patchList.sort((a, b) => b.n - a.n);
+    console.log('top 5 patches:'); patchList.slice(0, 5).forEach(p => { const r = nearestRoad(p.x, p.z); console.log(`  (${p.x},${p.z}) ${p.sheet}  ${p.n} tris  ${r ? r.name[0] : ''}`); });
+  }
+}
+
+fs.writeFileSync(OUT, JSON.stringify({ rule: RULE, city, perTile, topTiles: topT, topCells: topC, topBlades: topB, r3Patches: patchList, falsB }, null, 1));
 console.log(`\nwrote ${OUT} in ${((Date.now() - T0) / 1000).toFixed(0)} s`);
