@@ -50,9 +50,9 @@ const bays = bayRun.out, layoutKey = bayRun.key;
 
 let signBody = section('  for (const r of ROADS) {', '  const g = new THREE.BufferGeometry()');
 signBody = signBody.replace('PP.push(...A, ...B, ...C, ...A, ...C, ...D, ...B, ...A, ...D, ...B, ...D, ...C);',
-  'out.push([wx,wz,-nx*side,-nz*side,y0,1,rayWallBi(x,z,nx*side,nz*side,30)[2]]);')
+  'out.push([wx,wz,-nx*side,-nz*side,y0,y0+H,1,rayWallBi(x,z,nx*side,nz*side,30)[2]]);')
   .replace('P.push(...A, ...B, ...C, ...A, ...C, ...D); UV.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);',
-  'out.push([wx,wz,-nx*side,-nz*side,h0,0,rayWallBi(x,z,nx*side,nz*side,30)[2]]);');
+  'out.push([wx,wz,-nx*side,-nz*side,h0,h0+hh,0,rayWallBi(x,z,nx*side,nz*side,30)[2]]);');
 // rayWall twin that also returns the hit wall edge's building index (edge[5]).
 const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[],packMat=window.SIGNPACK?{}:null; let nSign=0;\n' +
   'function rayWallBi(x, z, dx, dz, maxD) { let best = maxD, top = 0, hitBi = -1;\n' +
@@ -144,9 +144,9 @@ const baysC = new Int8Array(bays.length), signsC = new Int8Array(signs.length);
 let bBox = 0, bWeak = 0, sBox = 0, sWeak = 0;
 bays.forEach((B, i) => {
   const [mx, mz, wx, wz, ox, oz, hw, bi] = B, ti = btile[bi];
-  const inBox = y => bkeep && y >= base[bi] / 10 && y < bkeep[bi] / 10 + LIFT;
+  const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9;
   if (ti < 0) return;
-  if ([1.5, 4].every(inBox)) { bBox++; return; }
+  if (boxHi > 0 && boxLo < 5) { bBox++; return; }
   const T = tileTris(ti), ds = [];
   for (const a of [0, -0.7, 0.7]) {
     const px = mx + wx * a * hw, pz = mz + wz * a * hw;
@@ -158,9 +158,9 @@ bays.forEach((B, i) => {
   baysC[i] = Math.round((m + 0.05) * 10);
 });
 signs.forEach((S, i) => {
-  const [x, z, dx, dz, y, , bi] = S;
+  const [x, z, dx, dz, y, yTop, , bi] = S;
   if (bi < 0 || bi === undefined || btile[bi] < 0) return;
-  if (bkeep && y >= base[bi] / 10 && y < bkeep[bi] / 10 + LIFT) { sBox++; return; }
+  if (bkeep && yTop > base[bi] / 10 && y < bkeep[bi] / 10 + LIFT) { sBox++; return; }
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   if (d === null || Math.abs(d) > 4) { sWeak++; return; }
   signsC[i] = Math.round((d + 0.05) * 10);
