@@ -124,7 +124,7 @@ function codeOf(ds) {
   return Math.round((m + 0.05) * 10);
 }
 function biAt(x, z) {
-  for (let bi = 0; bi < rings.length; bi++) { if (btile[bi] < 0) continue;
+  for (let bi = 0; bi < rings.length; bi++) {
     const r = rings[bi]; let c = false;
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
     if (c) return bi; }
@@ -149,6 +149,7 @@ signs.forEach((S, i) => {
   const [x, z, dx, dz, y] = S;
   const bi = biAt(x - dx * 0.05, z - dz * 0.05);
   if (bi < 0) { signsC[i] = 127; sHide++; return; }
+  if (btile[bi] < 0) return;
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   signsC[i] = d === null || Math.abs(d) > 3 ? (sHide++, 127) : Math.round((d + 0.05) * 10);
 });
