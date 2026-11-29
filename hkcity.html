@@ -2051,7 +2051,8 @@ const SHOPF = (() => {
       const shopEdge = [mx - wx * hw, mz - wz * hw, mx + wx * hw, mz + wz * hw];
       shopEdge.outward = [ox, oz];
       indexWall(shopWalls, shopEdge);
-      if (svv !== 127) { P.push(...A, ...B, ...C, ...A, ...C, ...D); UV.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); n++; }
+      if (svv === 127) { const Z = [mx, 0, mz]; P.push(...Z, ...Z, ...Z, ...Z, ...Z, ...Z); } else { P.push(...A, ...B, ...C, ...A, ...C, ...D); }
+      UV.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); n++;
       const gk = Math.floor(mx / 50) * 4096 + Math.floor(mz / 50); if (!BGRID.has(gk)) BGRID.set(gk, []); BGRID.get(gk).push(BAYS.length);
       BAYS.push([mx, mz, wx, wz, ox, oz, hw, ci, q === 0 ? 1 : 0, q === N - 1 ? 1 : 0, rnd(sx * 0.71 + sz * 1.37), wallOffset, svv]);   // off：鋪頭相離外牆幾遠（v40 窄位用）
       if (SH && rnd(mx * 1.3 + mz * 5.1) < 0.45) {   // 3D 簷篷：喺招牌上面（牆邊 5.25 米，斜落出街 1 米到 5.0 米）；BG 09-30：唔好遮住鋪頭
