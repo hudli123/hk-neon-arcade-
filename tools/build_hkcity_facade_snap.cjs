@@ -144,9 +144,9 @@ const baysC = new Int8Array(bays.length), signsC = new Int8Array(signs.length);
 let bBox = 0, bWeak = 0, sBox = 0, sWeak = 0;
 bays.forEach((B, i) => {
   const [mx, mz, wx, wz, ox, oz, hw, bi] = B, ti = btile[bi];
-  const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9;
+  const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9, boxDrawn = boxHi > boxLo + 0.5;
   if (ti < 0) return;
-  if (boxHi > 0 && boxLo < 5) { bBox++; return; }
+  if (boxDrawn && boxHi > 0 && boxLo < 5) { bBox++; return; }
   const T = tileTris(ti), ds = [];
   for (const a of [0, -0.7, 0.7]) {
     const px = mx + wx * a * hw, pz = mz + wz * a * hw;
@@ -160,7 +160,8 @@ bays.forEach((B, i) => {
 signs.forEach((S, i) => {
   const [x, z, dx, dz, y, yTop, , bi] = S;
   if (bi < 0 || bi === undefined || btile[bi] < 0) return;
-  if (bkeep && yTop > base[bi] / 10 && y < bkeep[bi] / 10 + LIFT) { sBox++; return; }
+  const sLo = bkeep ? base[bi] / 10 : 1e9, sHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9;
+  if (bkeep && sHi > sLo + 0.5 && yTop > sLo && y < sHi) { sBox++; return; }
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   if (d === null || Math.abs(d) > 4) { sWeak++; return; }
   signsC[i] = Math.round((d + 0.05) * 10);
