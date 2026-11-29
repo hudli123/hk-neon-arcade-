@@ -1846,7 +1846,7 @@ const FSNAP = (() => {
           let wx = x + nx * side * wd, wz = z + nz * side * wd; const h0 = 4 + rnd(x + z * 1.7) * Math.min(10, top - 9), hh = Math.min(3.2 + rnd(x * 1.3 - z) * 3.5, top - 0.5 - h0);   // 招牌頂唔可以高過外牆
           if (hh < 2.4) continue;
           const o0 = 0.3, o1 = 0.3 + 1.5, i = Math.floor(rnd(x * 7.7 + z * 3.3) * 16), u0 = i / 16, u1 = (i + 1) / 16;
-          if (FSNAP) { const sc = FSNAP.signs[nSign]; if (sc === 127) { nSign++; continue; } wx += nx * side * sc / 10; wz += nz * side * sc / 10; }
+          if (FSNAP) { const sc = FSNAP.signs[nSign]; if (sc === 127) { nSign++; continue; } wx -= nx * side * sc / 10; wz -= nz * side * sc / 10; }
           const p = (o, y) => [wx - nx * side * o, y, wz - nz * side * o];
           if (packMat && rnd(x * 5.3 - z * 2.9) < 0.5) {   // 一半用招牌包（真相片）：橫招牌伸出 2.6–5 米；兩面各貼一次，背面 u 反轉（唔會見到鏡像字）
             const [a0, b0, a1, b1, a] = SIGNPACK.r[Math.floor(rnd(x * 2.3 + z * 9.1) * SIGNPACK.r.length)];
