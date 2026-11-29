@@ -50,10 +50,19 @@ const bays = bayRun.out, layoutKey = bayRun.key;
 
 let signBody = section('  for (const r of ROADS) {', '  const g = new THREE.BufferGeometry()');
 signBody = signBody.replace('PP.push(...A, ...B, ...C, ...A, ...C, ...D, ...B, ...A, ...D, ...B, ...D, ...C);',
-  'out.push([wx,wz,-nx*side,-nz*side,y0,1]);')
+  'out.push([wx,wz,-nx*side,-nz*side,y0,1,rayWallBi(x,z,nx*side,nz*side,30)[2]]);')
   .replace('P.push(...A, ...B, ...C, ...A, ...C, ...D); UV.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);',
-  'out.push([wx,wz,-nx*side,-nz*side,h0,0]);');
-const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[],packMat=window.SIGNPACK?{}:null; let nSign=0;\n' + signBody + 'return out;})()');
+  'out.push([wx,wz,-nx*side,-nz*side,h0,0,rayWallBi(x,z,nx*side,nz*side,30)[2]]);');
+// rayWall twin that also returns the hit wall edge's building index (edge[5]).
+const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[],packMat=window.SIGNPACK?{}:null; let nSign=0;\n' +
+  'function rayWallBi(x, z, dx, dz, maxD) { let best = maxD, top = 0, hitBi = -1;\n' +
+  '  for (let t = 0; t <= maxD; t += GS * 0.7) { const list = WALLS.get(gkey(x + dx * t, z + dz * t)); if (!list) continue;\n' +
+  '    for (const [ax, az, cx, cz, tp, bi] of list) {\n' +
+  '      const ex = cx - ax, ez = cz - az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-6) continue;\n' +
+  '      const u = ((ax - x) * ez - (az - z) * ex) / den, v = ((ax - x) * dz - (az - z) * dx) / den;\n' +
+  '      if (u > 0.3 && u < best && v >= 0 && v <= 1) { best = u; top = tp; hitBi = bi; } } }\n' +
+  '  return [best, top, hitBi]; }\n' +
+  signBody + 'return out;})()');
 const meta = run('JSON.stringify({btile:CITY.btile, rings:BLD.map(b=>b.rings[0])})');
 const { btile, rings } = JSON.parse(meta);
 const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
@@ -146,9 +155,8 @@ bays.forEach((B, i) => {
   baysC[i] = Math.abs(m) > 3 ? (bHide++, 127) : Math.round((m + 0.05) * 10);
 });
 signs.forEach((S, i) => {
-  const [x, z, dx, dz, y] = S;
-  const bi = biAt(x - dx * 0.05, z - dz * 0.05);
-  if (bi < 0) { signsC[i] = 127; sHide++; return; }
+  const [x, z, dx, dz, y, , bi] = S;
+  if (bi < 0 || bi === undefined) { signsC[i] = 127; sHide++; return; }
   if (btile[bi] < 0) return;
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   signsC[i] = d === null || Math.abs(d) > 3 ? (sHide++, 127) : Math.round((d + 0.05) * 10);
