@@ -68,10 +68,26 @@ const { btile, bkeep, hh, rings } = JSON.parse(meta);
 const base = hh.map(h => h[0]);
 const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
 const tiles = JSON.parse(TILES);
+const TC = require('./hkcity_tcut.cjs').init(root);   // verbatim runtime TCUT (v2): rays hit what is actually drawn
 
 // ---- tile meshes (same parse as loadTile in hkcity.html) ----
 const LIFT = +((process.env.LIFT || 0) * 1);
-const tileCache = new Map();
+const tileCache = new Map(), cutCache = new Map();
+function tileTrisCut(ti) {   // post-TCUT v2 geometry — same triangles the page draws
+  if (cutCache.has(ti)) return cutCache.get(ti);
+  const t = tiles[ti], g = TC.tileGeom(t.s, 2);
+  const { pos, idx, S, cx, cz } = g;
+  const CS = 4, grid = new Map();
+  for (let q = 0; q < idx.length; q += 3) {
+    const a = idx[q] * 3, b = idx[q + 1] * 3, c = idx[q + 2] * 3;
+    const mnx = Math.min(pos[a] * S + cx, pos[b] * S + cx, pos[c] * S + cx), mxx = Math.max(pos[a] * S + cx, pos[b] * S + cx, pos[c] * S + cx);
+    const mnz = Math.min(pos[a + 2] * S + cz, pos[b + 2] * S + cz, pos[c + 2] * S + cz), mxz = Math.max(pos[a + 2] * S + cz, pos[b + 2] * S + cz, pos[c + 2] * S + cz);
+    for (let gx = Math.floor(mnx / CS); gx <= Math.floor(mxx / CS); gx++) for (let gz = Math.floor(mnz / CS); gz <= Math.floor(mxz / CS); gz++) {
+      const k = gx * 100000 + gz; let L = grid.get(k); if (!L) grid.set(k, L = []); L.push(q); }
+  }
+  const T = { pos, idx, S, cx, cz, grid, CS };
+  cutCache.set(ti, T); return T;
+}
 function tileTris(ti) {
   if (tileCache.has(ti)) return tileCache.get(ti);
   const t = tiles[ti], buf = zlib.gunzipSync(fs.readFileSync(path.join(root, 'tiles', t.s + '.bin.gz')));
@@ -191,7 +207,7 @@ bays.forEach((B, i) => {
   const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = Math.max(bkeep ? bkeep[bi] / 10 + LIFT : -1e9, kx[bi] || -1e9), boxDrawn = boxHi > boxLo + 0.5;
   if (ti < 0) return;
   if (boxDrawn && boxHi > 0 && boxLo < 5) { bBox++; return; }
-  const T = tileTris(ti), ds = [];
+  const T = tileTrisCut(ti), ds = [];
   for (const a of [0, -0.7, 0.7]) {
     const px = mx + wx * a * hw, pz = mz + wz * a * hw;
     for (const h of [1.5, 4]) { const d = sampleD(T, px, LIFT + h, pz, ox, oz); if (d !== null) ds.push(d); }
@@ -206,7 +222,7 @@ signs.forEach((S, i) => {
   if (bi < 0 || bi === undefined || btile[bi] < 0) return;
   const sLo = bkeep ? base[bi] / 10 : 1e9, sHi = Math.max(bkeep ? bkeep[bi] / 10 + LIFT : -1e9, kx[bi] || -1e9);
   if (sHi > sLo + 0.5 && yTop > sLo && y < sHi) { sBox++; return; }
-  const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
+  const d = sampleD(tileTrisCut(btile[bi]), x, LIFT + y, z, dx, dz);
   if (d === null || Math.abs(d) > 4) { sWeak++; return; }
   signsC[i] = Math.round((d + 0.05) * 10);
 });
