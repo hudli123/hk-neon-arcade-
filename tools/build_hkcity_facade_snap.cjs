@@ -63,8 +63,8 @@ const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[
   '      if (u > 0.3 && u < best && v >= 0 && v <= 1) { best = u; top = tp; hitBi = bi; } } }\n' +
   '  return [best, top, hitBi]; }\n' +
   signBody + 'return out;})()');
-const meta = run('JSON.stringify({btile:CITY.btile, rings:BLD.map(b=>b.rings[0])})');
-const { btile, rings } = JSON.parse(meta);
+const meta = run('JSON.stringify({btile:CITY.btile, bkeep:CITY.bkeep||null, rings:BLD.map(b=>b.rings[0])})');
+const { btile, bkeep, rings } = JSON.parse(meta);
 const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
 const tiles = JSON.parse(TILES);
 
@@ -141,25 +141,27 @@ function biAt(x, z) {
 }
 
 const baysC = new Int8Array(bays.length), signsC = new Int8Array(signs.length);
-let bHide = 0, sHide = 0;
+let bBox = 0, bWeak = 0, sBox = 0, sWeak = 0;
 bays.forEach((B, i) => {
   const [mx, mz, wx, wz, ox, oz, hw, bi] = B, ti = btile[bi];
-  if (ti < 0) return;
+  if (ti < 0 || (bkeep && bkeep[bi] >= 30)) { if (ti >= 0) bBox++; return; }
   const T = tileTris(ti), ds = [];
   for (const a of [0, -0.7, 0.7]) {
     const px = mx + wx * a * hw, pz = mz + wz * a * hw;
     for (const h of [1.5, 4]) { const d = sampleD(T, px, LIFT + h, pz, ox, oz); if (d !== null) ds.push(d); }
   }
-  if (ds.length <= 3) { baysC[i] = 127; bHide++; return; }
-  const s = [...ds].sort((x, y) => x - y), m = s[Math.floor(s.length / 2)];
-  baysC[i] = Math.abs(m) > 3 ? (bHide++, 127) : Math.round((m + 0.05) * 10);
+  if (ds.length < 4) { bWeak++; return; }
+  const s = [...ds].sort((x, y) => x - y), m = s[Math.floor(s.length / 2)], spread = s[s.length - 1] - s[0];
+  if (spread > 0.6 || Math.abs(m) > 4) { bWeak++; return; }
+  baysC[i] = Math.round((m + 0.05) * 10);
 });
 signs.forEach((S, i) => {
   const [x, z, dx, dz, y, , bi] = S;
-  if (bi < 0 || bi === undefined) { signsC[i] = 127; sHide++; return; }
-  if (btile[bi] < 0) return;
+  if (bi < 0 || bi === undefined || btile[bi] < 0) return;
+  if (bkeep && y < bkeep[bi] / 10) { sBox++; return; }
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
-  signsC[i] = d === null || Math.abs(d) > 3 ? (sHide++, 127) : Math.round((d + 0.05) * 10);
+  if (d === null || Math.abs(d) > 4) { sWeak++; return; }
+  signsC[i] = Math.round((d + 0.05) * 10);
 });
 
 const key = layoutKey + ':' + bays.length + ':' + signs.length;
@@ -179,4 +181,4 @@ if (process.argv.includes('--check')) {
 } else {
   fs.writeFileSync(file, updated);
 }
-console.log(`${bays.length} bays (${bHide} hidden), ${signs.length} signs (${sHide} hidden), key ${key}`);
+console.log(`${bays.length} bays (${bBox} box / ${bWeak} weak -> 0), ${signs.length} signs (${sBox} box / ${sWeak} weak -> 0), key ${key}`);
