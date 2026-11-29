@@ -1103,7 +1103,7 @@ const TILES = (() => {   // 每個圖幅切 4 份：幾何 + 遠距離貼圖（1
             const mx3 = Math.max(pa[A + 1], pa[B + 1], pa[C + 1]);
             if (mx3 <= 12 * r.hdr.s) {
               const bx3 = (pa[A] + pa[B] + pa[C]) * S / 3 + r.hdr.c[0], bz3 = (pa[A + 2] + pa[B + 2] + pa[C + 2]) * S / 3 + r.hdr.c[1];
-              if (onPave(bx3, bz3) && clearBld(bx3, bz3, 0.4) && !onElev(bx3, bz3)) { r3c.push({ q, A, B, C, mx: mx3 }); continue; }
+              if (onPave(bx3, bz3) && clearBld(bx3, bz3, 0.4) && !onElev(bx3, bz3)) { r3c.push({ q, A, B, C, mx: mx3, np0 }); continue; }
             }
             if (np0) { half.push(q); continue; }   // R2/R3 都唔食先至入返 half
           }
@@ -1118,7 +1118,7 @@ const TILES = (() => {   // 每個圖幅切 4 份：幾何 + 遠距離貼圖（1
               if (onPave(vx, vz) && clearBld(vx, vz, 1.5)) p.lean = 1; } });
           for (const p of P.values()) for (const o of p.tris) {
             if (p.lo && p.lean) { if (o.mx <= HY) { t.tcR3++; cutV.add(vk(o.A)); cutV.add(vk(o.B)); cutV.add(vk(o.C)); } else { clips.push(o.q); t.tcR3c++; } }
-            else keep.push(ix[o.q], ix[o.q + 1], ix[o.q + 2]); }
+            else if (o.np0) half.push(o.q); else keep.push(ix[o.q], ix[o.q + 1], ix[o.q + 2]); }   // 唔係刀片塊嘅 np==1 三角形照舊入 half 鄰居檢查
         }
         for (const q of half) { const A = ix[q] * 3, B = ix[q + 1] * 3, C = ix[q + 2] * 3;   // 同切咗嘅三角形共用一條邊、自己又掂到行人路嘅另一半（一塊四邊形嘅兩個三角形）都切埋
           if (cutV.has(vk(A)) + cutV.has(vk(B)) + cutV.has(vk(C)) < 2) keep.push(ix[q], ix[q + 1], ix[q + 2]); else t.tcH++; }
