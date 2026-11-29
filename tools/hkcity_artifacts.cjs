@@ -51,8 +51,15 @@ let anchors = [];   // falsifier (b): snapped bay/sign anchor points
 if (ANCH) {
   const ss = scripts.find(s => s.includes('window.HK_FACADE_SNAP = {'));
   const S = JSON.parse(ss.slice(ss.indexOf('{'), ss.lastIndexOf('}') + 1));
-  const dec = (s) => { const b = Buffer.from(s, 'binary'), a = new Int8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b[i]; return a; };
+  // decode exactly like the runtime FSNAP block in hkcity.html: base64 -> Int8Array, key + length checks
+  const [kk, nb, ns] = (S.key || '').split(':');
+  const k = T.run('CityGeometry').layoutKey([T.CITY.qs, T.CITY.bb, T.CITY.bh, T.CITY.btile, T.CITY.bkeep, T.CITY.pb, T.CITY.ph,
+    T.CITY.rb, T.CITY.rh, T.CITY.wb, T.CITY.wh, T.CITY.mtr, T.ctx.KERB && T.ctx.KERB.pb, T.ctx.KERB && T.ctx.KERB.ph, T.ctx.KERB && T.ctx.KERB.q,
+    T.ctx.BSHOP, T.ctx.BSHOP_LANE, !!T.ctx.SHOPS]);
+  if (kk !== k) console.warn(`FSNAP key mismatch: data ${kk} vs layout ${k} — runtime would ignore the snap data`);
+  const dec = (s) => { const b = Buffer.from(s, 'base64'), a = new Int8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b[i]; return a; };
   const sbays = dec(S.bays), ssigns = dec(S.signs);
+  if (sbays.length !== +nb || ssigns.length !== +ns) console.warn(`FSNAP length mismatch: ${sbays.length}/${nb} bays, ${ssigns.length}/${ns} signs`);
   const bj = JSON.parse(fs.readFileSync(path.join(ANCH, 'bays.json')));
   (bj.bays || bj).forEach((B, i) => { const sc = sbays[i]; if (sc && sc !== 0 && sc !== 127) anchors.push({ x: B[0] - B[3] * sc / 10, z: B[1] - B[4] * sc / 10, t: 'bay', i }); });
   const rt = JSON.parse(fs.readFileSync(path.join(ANCH, 'out', 'rt_pos.json')));
