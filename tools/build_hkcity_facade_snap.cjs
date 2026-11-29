@@ -63,8 +63,9 @@ const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[
   '      if (u > 0.3 && u < best && v >= 0 && v <= 1) { best = u; top = tp; hitBi = bi; } } }\n' +
   '  return [best, top, hitBi]; }\n' +
   signBody + 'return out;})()');
-const meta = run('JSON.stringify({btile:CITY.btile, bkeep:CITY.bkeep||null, base:BLD.map(b=>b.h[0]), rings:BLD.map(b=>b.rings[0])})');
-const { btile, bkeep, base, rings } = JSON.parse(meta);
+const meta = run('JSON.stringify({btile:CITY.btile, bkeep:CITY.bkeep||null, hh:BLD.map(b=>b.h), rings:BLD.map(b=>b.rings[0])})');
+const { btile, bkeep, hh, rings } = JSON.parse(meta);
+const base = hh.map(h => h[0]);
 const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
 const tiles = JSON.parse(TILES);
 
@@ -132,6 +133,49 @@ function codeOf(ds) {
   if (Math.abs(m) > 3) return 127;
   return Math.round((m + 0.05) * 10);
 }
+// Port of window.autoKeep: per building, the mesh-coverage drop level kx = yb + 0.5
+// (world y, includes LIFT). Only tiled, non-type-5 buildings mapped to that tile.
+function autoKeepKx() {
+  const kx = {};
+  const byTile = new Map();
+  for (let bi = 0; bi < btile.length; bi++) {
+    const k = btile[bi];
+    if (k >= 0 && hh[bi][2] !== 5) (byTile.get(k) || byTile.set(k, []).get(k)).push(bi);
+  }
+  for (const [ti, bl] of byTile) {
+    const B = bl.map(bi => {
+      const r = rings[bi], y0 = hh[bi][0] / 10; let P = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let k = 0; k < r.length; k++) { const a = r[k], c = r[(k + 1) % r.length]; P += Math.hypot(c[0] - a[0], c[1] - a[1]); x0 = Math.min(x0, a[0]); x1 = Math.max(x1, a[0]); z0 = Math.min(z0, a[1]); z1 = Math.max(z1, a[1]); }
+      return { bi, r, y0, y1: y0 + hh[bi][1] / 10, P, x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2, cov: new Float64Array(400) };
+    });
+    const G = new Map(), CS = 8, key = (gx, gz) => gx * 65536 + gz;
+    B.forEach((o, i) => { for (let gx = Math.floor(o.x0 / CS); gx <= Math.floor(o.x1 / CS); gx++) for (let gz = Math.floor(o.z0 / CS); gz <= Math.floor(o.z1 / CS); gz++) { const k = key(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(i); } });
+    const near = (o, x, z) => { const r = o.r; for (let k = 0; k < r.length; k++) { const a = r[k], c = r[(k + 1) % r.length], dx = c[0] - a[0], dz = c[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), ex = a[0] + dx * t - x, ez = a[1] + dz * t - z; if (ex * ex + ez * ez < 4) return true; } return false; };
+    const { pos, idx, S, cx, cz } = tileTris(ti), n = pos.length / 3, W = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) { W[i * 3] = pos[i * 3] * S + cx; W[i * 3 + 1] = pos[i * 3 + 1] * S + LIFT; W[i * 3 + 2] = pos[i * 3 + 2] * S + cz; }
+    const sx = [0, 0], sz = [0, 0];
+    for (let t = 0; t < idx.length; t += 3) {
+      const A = idx[t] * 3, C = idx[t + 1] * 3, D = idx[t + 2] * 3, V = [A, C, D];
+      const ux = W[C] - W[A], uy = W[C + 1] - W[A + 1], uz = W[C + 2] - W[A + 2], wx = W[D] - W[A], wy = W[D + 1] - W[A + 1], wz = W[D + 2] - W[A + 2];
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; if (ny * ny > 0.5 * (nx * nx + ny * ny + nz * nz)) continue;
+      const ya = W[A + 1], yb = W[C + 1], yc = W[D + 1], lo = Math.min(ya, yb, yc), hi = Math.max(ya, yb, yc);
+      for (let y = Math.max(0, Math.floor(lo)) + 0.5; y < hi && y < 400; y++) {
+        let m = 0; for (let e = 0; e < 3 && m < 2; e++) { const P0 = V[e], P1 = V[(e + 1) % 3], y0 = W[P0 + 1], y1 = W[P1 + 1]; if ((y0 - y) * (y1 - y) > 0 || y0 === y1) continue; const f = (y - y0) / (y1 - y0); sx[m] = W[P0] + (W[P1] - W[P0]) * f; sz[m] = W[P0 + 2] + (W[P1 + 2] - W[P0 + 2]) * f; m++; }
+        if (m < 2) continue; const len = Math.hypot(sx[1] - sx[0], sz[1] - sz[0]), mx = (sx[0] + sx[1]) / 2, mz = (sz[0] + sz[1]) / 2, cand = G.get(key(Math.floor(mx / CS), Math.floor(mz / CS))); if (!cand) continue;
+        for (const i of cand) { const o = B[i]; if (mx >= o.x0 && mx <= o.x1 && mz >= o.z0 && mz <= o.z1 && near(o, mx, mz)) o.cov[Math.floor(y)] += len; }
+      }
+    }
+    for (const o of B) { const s0 = Math.ceil(o.y0 + 1), k0 = bkeep ? bkeep[o.bi] / 10 : 0, r = (y) => o.cov[y] / o.P; let yb = -1;
+      for (let y = s0; y < 397; y++) if (r(y) >= 0.5 && r(y + 1) >= 0.5 && r(y + 2) >= 0.5) { yb = y; break; }
+      if (yb < 0 || yb - o.y0 < 8 || yb < k0 + 1) continue; let sum = 0; for (let y = s0; y < yb; y++) sum += Math.min(1, r(y)); if (sum / Math.max(1, yb - s0) >= 0.25) continue;
+      kx[o.bi] = yb + 0.5; }
+  }
+  return kx;
+}
+const kx = autoKeepKx();
+if (process.env.KX_DUMP) fs.writeFileSync(process.env.KX_DUMP, JSON.stringify(kx));
+
 function biAt(x, z) {
   for (let bi = 0; bi < rings.length; bi++) {
     const r = rings[bi]; let c = false;
@@ -144,7 +188,7 @@ const baysC = new Int8Array(bays.length), signsC = new Int8Array(signs.length);
 let bBox = 0, bWeak = 0, sBox = 0, sWeak = 0;
 bays.forEach((B, i) => {
   const [mx, mz, wx, wz, ox, oz, hw, bi] = B, ti = btile[bi];
-  const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9, boxDrawn = boxHi > boxLo + 0.5;
+  const boxLo = bkeep ? base[bi] / 10 : 1e9, boxHi = Math.max(bkeep ? bkeep[bi] / 10 + LIFT : -1e9, kx[bi] || -1e9), boxDrawn = boxHi > boxLo + 0.5;
   if (ti < 0) return;
   if (boxDrawn && boxHi > 0 && boxLo < 5) { bBox++; return; }
   const T = tileTris(ti), ds = [];
@@ -160,8 +204,8 @@ bays.forEach((B, i) => {
 signs.forEach((S, i) => {
   const [x, z, dx, dz, y, yTop, , bi] = S;
   if (bi < 0 || bi === undefined || btile[bi] < 0) return;
-  const sLo = bkeep ? base[bi] / 10 : 1e9, sHi = bkeep ? bkeep[bi] / 10 + LIFT : -1e9;
-  if (bkeep && sHi > sLo + 0.5 && yTop > sLo && y < sHi) { sBox++; return; }
+  const sLo = bkeep ? base[bi] / 10 : 1e9, sHi = Math.max(bkeep ? bkeep[bi] / 10 + LIFT : -1e9, kx[bi] || -1e9);
+  if (sHi > sLo + 0.5 && yTop > sLo && y < sHi) { sBox++; return; }
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   if (d === null || Math.abs(d) > 4) { sWeak++; return; }
   signsC[i] = Math.round((d + 0.05) * 10);
