@@ -2102,17 +2102,33 @@ const SHOPF = (() => {
       const mx = wallX + wx * front.along + ox * wallOffset, mz = wallZ + wz * front.along + oz * wallOffset;
       const ci = (Math.floor(rnd(sx * 1.13 + sz * 2.31) * NT) + q * 7) % NT, [u0, v0, u1, v1] = cellUV(ci);   // 同一幅牆隔籬唔會同款（每格跳 7 款，同 30 互質）
       const svc = FSNAP ? FSNAP.bays[BAYS.length] : 0, svv = svc === 127 ? 127 : svc / 10;
-      const qmx = mx + ox * (svv === 127 ? 0 : svv), qmz = mz + oz * (svv === 127 ? 0 : svv);
+      // 接受嘅位移：推出街要先驗證貼面同前面啲位冇踩車路 / 其他樓 / 地鐵口；縮入樓度嘅，畀本樓自己幅牆擋住就最多淨入 0.5 米
+      let acc = 0;
+      if (svv !== 127) {
+        if (svv > 0) {
+          acc = svv;
+          outer2: for (const d2 of [0, 0.35, 1]) for (const s2 of [-0.98, -0.5, 0, 0.5, 0.98]) {
+            const px = mx + ox * (svv + d2) + wx * s2 * hw, pz = mz + oz * (svv + d2) + wz * s2 * hw;
+            if (onRoad(px, pz) || blocked(px, pz) || atStreetExit(px, pz)) { acc = 0; break outer2; }
+          }
+        } else if (svv < 0) {
+          acc = wallOffset + svv < 0 ? Math.max(svv, -0.5) : svv;
+          for (const s2 of [-0.98, -0.5, 0, 0.5, 0.98]) {   // 縮入樓嘅相，貼面條線本身都唔可以踩落車路（街角位牆角伸出路口）
+            if (onRoad(mx + ox * acc + wx * s2 * hw, mz + oz * acc + wz * s2 * hw)) { acc = 0; break; }
+          }
+        }
+      }
+      const qmx = mx + ox * acc, qmz = mz + oz * acc;
       const A = [qmx - wx * hw, 0, qmz - wz * hw], B = [qmx + wx * hw, 0, qmz + wz * hw], C = [B[0], H5, B[2]], D = [A[0], H5, A[2]];
-      const shopEdge = [mx - wx * hw, mz - wz * hw, mx + wx * hw, mz + wz * hw];
+      const shopEdge = [qmx - wx * hw, qmz - wz * hw, qmx + wx * hw, qmz + wz * hw];
       shopEdge.outward = [ox, oz];
       indexWall(shopWalls, shopEdge);
       if (svv === 127) { const Z = [mx, 0, mz]; P.push(...Z, ...Z, ...Z, ...Z, ...Z, ...Z); } else { P.push(...A, ...B, ...C, ...A, ...C, ...D); }
       UV.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); n++;
-      const gk = Math.floor(mx / 50) * 4096 + Math.floor(mz / 50); if (!BGRID.has(gk)) BGRID.set(gk, []); BGRID.get(gk).push(BAYS.length);
-      BAYS.push([mx, mz, wx, wz, ox, oz, hw, ci, q === 0 ? 1 : 0, q === N - 1 ? 1 : 0, rnd(sx * 0.71 + sz * 1.37), wallOffset, svv]);   // off：鋪頭相離外牆幾遠（v40 窄位用）
-      if (SH && rnd(mx * 1.3 + mz * 5.1) < 0.45) {   // 3D 簷篷：喺招牌上面（牆邊 5.25 米，斜落出街 1 米到 5.0 米）；BG 09-30：唔好遮住鋪頭
-        const a0 = [mx - wx * (hw - 0.2), 5.25, mz - wz * (hw - 0.2)], a1 = [mx + wx * (hw - 0.2), 5.25, mz + wz * (hw - 0.2)], b1 = [a1[0] + ox, 5.0, a1[2] + oz], b0 = [a0[0] + ox, 5.0, a0[2] + oz];
+      const gk = Math.floor(qmx / 50) * 4096 + Math.floor(qmz / 50); if (!BGRID.has(gk)) BGRID.set(gk, []); BGRID.get(gk).push(BAYS.length);
+      BAYS.push([qmx, qmz, wx, wz, ox, oz, hw, ci, q === 0 ? 1 : 0, q === N - 1 ? 1 : 0, rnd(sx * 0.71 + sz * 1.37), Math.max(0, wallOffset + acc), svv === 127 ? 127 : 0]);   // B[12]：招牌 / 3D 鋪用嘅額外位移，依家一律跟埋相入面（0）
+      if (SH && rnd(qmx * 1.3 + qmz * 5.1) < 0.45) {   // 3D 簷篷：喺招牌上面（牆邊 5.25 米，斜落出街 1 米到 5.0 米）；BG 09-30：唔好遮住鋪頭
+        const a0 = [qmx - wx * (hw - 0.2), 5.25, qmz - wz * (hw - 0.2)], a1 = [qmx + wx * (hw - 0.2), 5.25, qmz + wz * (hw - 0.2)], b1 = [a1[0] + ox, 5.0, a1[2] + oz], b0 = [a0[0] + ox, 5.0, a0[2] + oz];
         AP.push(...a0, ...a1, ...b1, ...a0, ...b1, ...b0); _ac.setHex(AWN[Math.floor(rnd(mx * 2.9 + mz * 0.7) * AWN.length)]); for (let c = 0; c < 6; c++) AC.push(_ac.r, _ac.g, _ac.b);
       }
     }
