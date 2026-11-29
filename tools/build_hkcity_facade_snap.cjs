@@ -63,8 +63,8 @@ const signs = run('(()=>{const P=[],UV=[],PP=[],PUV=[],lampPts=[],markP=[],out=[
   '      if (u > 0.3 && u < best && v >= 0 && v <= 1) { best = u; top = tp; hitBi = bi; } } }\n' +
   '  return [best, top, hitBi]; }\n' +
   signBody + 'return out;})()');
-const meta = run('JSON.stringify({btile:CITY.btile, bkeep:CITY.bkeep||null, rings:BLD.map(b=>b.rings[0])})');
-const { btile, bkeep, rings } = JSON.parse(meta);
+const meta = run('JSON.stringify({btile:CITY.btile, bkeep:CITY.bkeep||null, base:BLD.map(b=>b.h[0]), rings:BLD.map(b=>b.rings[0])})');
+const { btile, bkeep, base, rings } = JSON.parse(meta);
 const TILES = run('JSON.stringify(CITY.tiles.map(t=>({s:t.s,c:t.c})))');
 const tiles = JSON.parse(TILES);
 
@@ -144,7 +144,9 @@ const baysC = new Int8Array(bays.length), signsC = new Int8Array(signs.length);
 let bBox = 0, bWeak = 0, sBox = 0, sWeak = 0;
 bays.forEach((B, i) => {
   const [mx, mz, wx, wz, ox, oz, hw, bi] = B, ti = btile[bi];
-  if (ti < 0 || (bkeep && bkeep[bi] >= 30)) { if (ti >= 0) bBox++; return; }
+  const inBox = y => bkeep && y >= base[bi] / 10 && y < bkeep[bi] / 10 + LIFT;
+  if (ti < 0) return;
+  if ([1.5, 4].every(inBox)) { bBox++; return; }
   const T = tileTris(ti), ds = [];
   for (const a of [0, -0.7, 0.7]) {
     const px = mx + wx * a * hw, pz = mz + wz * a * hw;
@@ -158,7 +160,7 @@ bays.forEach((B, i) => {
 signs.forEach((S, i) => {
   const [x, z, dx, dz, y, , bi] = S;
   if (bi < 0 || bi === undefined || btile[bi] < 0) return;
-  if (bkeep && y < bkeep[bi] / 10) { sBox++; return; }
+  if (bkeep && y >= base[bi] / 10 && y < bkeep[bi] / 10 + LIFT) { sBox++; return; }
   const d = sampleD(tileTris(btile[bi]), x, LIFT + y, z, dx, dz);
   if (d === null || Math.abs(d) > 4) { sWeak++; return; }
   signsC[i] = Math.round((d + 0.05) * 10);
