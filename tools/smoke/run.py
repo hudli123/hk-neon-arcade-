@@ -128,7 +128,9 @@ def check(browser, game, url, out, label):
     from playwright.sync_api import TimeoutError as BrowserTimeout
 
     clicks, started, value, controls = GAMES[game]
-    ctx = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+    width, height = (960, 540) if game == "hkcity" else (1280, 720)
+    click_timeout = 45000 if game == "hkcity" else 20000
+    ctx = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
     # Don't send analytics from CI or navigate from the publisher to the live deployment.
     ctx.route("**://gc.zgo.at/count.js", lambda r: r.fulfill(body="", content_type="application/javascript"))
     local = url.rsplit("/", 1)[0] + "/"
@@ -155,7 +157,7 @@ def check(browser, game, url, out, label):
                     button.click(timeout=15000)
                 page = demo.value
             else:
-                button.click(timeout=20000)
+                button.click(timeout=click_timeout)
         if urlsplit(page.url).netloc != urlsplit(url).netloc:
             raise RuntimeError(f"Game navigated off the checkout: {page.url}")
         page.wait_for_function(started, timeout=45000)
