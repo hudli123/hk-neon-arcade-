@@ -21,6 +21,11 @@ class SelectionTest(unittest.TestCase):
 
     def test_shared_inputs(self):
         self.assertEqual(affected(["tiles/example.bin.gz"]), {"hkcity", "hkrace"})
-        self.assertEqual(affected(["tools/make_hkrace.py"]), {"hkrace"})
         self.assertEqual(affected(["publisher.html"]), {"publisher-weather", "publisher-manners"})
         self.assertTrue({"zhaoyun", "bday", "en", "zhaoyun-quiz"}.issubset(affected(["zhaoyun.html"])))
+
+    def test_hkrace_build_is_selected_only_for_generator_inputs(self):
+        self.assertEqual(affected(["hkrace.html", "hkrace_cars.js"]), {"hkrace"})
+        for path in ("tools/make_hkrace.py", "hkrace_src.js", "hkcity_cars.js", "hkcity_cars_m.js", "hkcity.html"):
+            self.assertTrue({"hkrace", "hkrace-source"} <= affected([path]))
+        self.assertEqual(affected(["tools/smoke/run.py", "hkrace_src.js"]), set(GAMES) | {"hkrace-source"})

@@ -4,6 +4,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -39,6 +40,10 @@ GAMES = {
 PUBLISHER = {"publisher-weather", "publisher-manners"}
 ZHAOYUN = PUBLISHER | {"zhaoyun", "zhaoyun-quiz", "en", "bday"}
 LIVE = "https://hudli123.github.io/hk-neon-arcade-/"
+RACE_SOURCE = "hkrace-source"
+RACE_GENERATOR = "tools/make_hkrace.py"
+RACE_INPUTS = {"hkcity.html", "hkcity_cars.js", "hkcity_cars_m.js", "hkrace_src.js"}
+RACE_OUTPUTS = {"hkrace.html", "hkrace_cars.js", "hkrace_cars_m.js"}
 
 
 def route(game):
@@ -51,7 +56,7 @@ def affected(paths):
         if path.startswith("tools/smoke/") or path in {
             ".github/workflows/arcade-smoke.yml", "index.html",
         }:
-            return set(GAMES)
+            selected.update(GAMES)
         selected.update(game for game in GAMES if route(game) == path)
         if path.startswith(("zhaoyun_", "zy_")) or path in {
             "zhaoyun.html", "bgm_data.js", "quiz_respect.js",
@@ -68,7 +73,9 @@ def affected(paths):
             selected.add("hkcity")
         if path.startswith(("tiles/", "hd/")) or path in {"hdmodel.js", "hkcity_lang.js", "tools/make_hkhd.py"}:
             selected.update(("hkcity", "hkrace"))
-        if path.startswith(("hkrace_", "hkcity_cars")) or path in {"tools/make_hkrace.py", "hkcity.html"}:
+        if path in RACE_INPUTS or path == RACE_GENERATOR:
+            selected.update(("hkrace", RACE_SOURCE))
+        if path in RACE_OUTPUTS:
             selected.add("hkrace")
         if path == "tools/make_cars_mobile.py":
             selected.update(("hkcity", "hkrace"))
@@ -79,9 +86,13 @@ def affected(paths):
     return selected
 
 
-def targets(games, build_dir):
-    for game in games:
-        yield game, game, route(game)
+def build_hkrace(build_dir):
+    for path in RACE_INPUTS:
+        shutil.copy2(ROOT / path, build_dir / path)
+    subprocess.run(
+        [sys.executable, str(ROOT / RACE_GENERATOR)], cwd=build_dir,
+        check=True, capture_output=True, text=True,
+    )
 
 
 def changed_games(base):
@@ -108,7 +119,8 @@ class CheckoutHandler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         translated = Path(super().translate_path(path))
         if translated.is_relative_to(ROOT / "__build"):
-            return str(self.build_dir / translated.relative_to(ROOT / "__build"))
+            relative = translated.relative_to(ROOT / "__build")
+            return str((self.build_dir if str(relative) in RACE_OUTPUTS else ROOT) / relative)
         return str(translated)
 
     def do_GET(self):
@@ -194,6 +206,21 @@ def check(browser, game, url, out, label):
     return result
 
 
+def results(browser, games, build_dir, base_url, out):
+    for game in games:
+        if game != RACE_SOURCE:
+            yield check(browser, game, base_url + route(game), out, game)
+            continue
+        try:
+            build_hkrace(build_dir)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            reason = getattr(exc, "stderr", "").strip() or str(exc)
+            yield dict(game=game, load=False, start=False, input=False, passed=False,
+                       failure=f"Hong Kong Street Race build failed: {reason}")
+        else:
+            yield check(browser, "hkrace", base_url + "__build/hkrace.html", out, game)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("games", nargs="*", metavar="GAME")
@@ -205,7 +232,7 @@ def main():
     if args.select:
         print(" ".join(sorted(changed_games(args.base))))
         return 0
-    if unknown := set(args.games) - GAMES.keys():
+    if unknown := set(args.games) - GAMES.keys() - {RACE_SOURCE}:
         parser.error(f"unknown games: {', '.join(sorted(unknown))}")
 
     from playwright.sync_api import sync_playwright
@@ -220,9 +247,8 @@ def main():
         try:
             browser = pw.chromium.launch(executable_path=args.chromium, args=["--enable-unsafe-swiftshader"])
             base_url = f"http://127.0.0.1:{server.server_port}/"
-            for game, label, path in targets(args.games or GAMES, Path(tmp)):
-                result = check(browser, game, base_url + path, args.out, label)
-                (args.out / f"{label}.json").write_text(json.dumps(result, indent=2) + "\n")
+            for result in results(browser, args.games or GAMES, Path(tmp), base_url, args.out):
+                (args.out / f"{result['game']}.json").write_text(json.dumps(result, indent=2) + "\n")
                 print(json.dumps(result), flush=True)
                 failed |= not result["passed"]
             browser.close()
