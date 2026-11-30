@@ -1,0 +1,49 @@
+name: Arcade smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test changed-file mapping
+        run: python -m unittest discover -s tools/smoke
+      - name: Select affected games
+        id: games
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          games=$(python tools/smoke/run.py --select --base "$BASE")
+          echo "games=$games" >> "$GITHUB_OUTPUT"
+          echo "Affected games: ${games:-none}"
+      - name: Install Chromium
+        if: steps.games.outputs.games != ''
+        run: |
+          python -m pip install playwright==1.65.2
+          python -m playwright install --with-deps chromium
+      - name: Check load, start, and input
+        if: steps.games.outputs.games != ''
+        env:
+          GAMES: ${{ steps.games.outputs.games }}
+        run: |
+          read -r -a games <<< "$GAMES"
+          python tools/smoke/run.py --out smoke-results "${games[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.games.outputs.games != ''
+        with:
+          name: arcade-smoke
+          path: smoke-results/
