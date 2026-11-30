@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build hkrace.html (standalone HK street race) from hkcity.html + hkrace_src.js.
+"""Build hkrace.html (standalone HK street race) from hkcity.html, hkcity_late_a.js
+and hkrace_src.js.
 
-Takes from hkcity.html: three.js, the LandsD tile loader, buildCars, RACE_ROUTE and
-the tiles within 260 m of the route. Writes hkrace_cars.js / hkrace_cars_m.js with
+Takes three.js, the LandsD tile loader, buildCars and tiles within 260 m of the
+route from hkcity.html, and RACE_ROUTE from hkcity_late_a.js.
+Writes hkrace_cars.js / hkrace_cars_m.js with
 only the 4 selectable cars (taxi, police car, green + red minibus).
 Run from the repo root: python3 tools/make_hkrace.py
 """
@@ -26,7 +28,11 @@ def script_with(prefix):
 three = script_with('/**\n * @license\n * Copyright 2010-2021 Three.js Authors')
 tiles_js = script_with('// 1B 全城真模型')
 cars_js = script_with('// window.HK_CARS')
-route_js = script_with('window.RACE_ROUTE = ')
+with open(f'{ROOT}/hkcity_late_a.js', encoding='utf-8') as late:
+    route = re.search(r'^window\.RACE_ROUTE = (\{.*\});\n', late.read(), re.M)
+if route is None:
+    raise SystemExit('missing window.RACE_ROUTE assignment in hkcity_late_a.js')
+route_js = route[0]
 
 # tile list (CITY.tiles) -> only tiles near the route
 i = s.find('{"tiles":[') + 9; d = 0
@@ -36,7 +42,7 @@ for j in range(i, len(s)):
         d -= 1
         if d == 0: break
 tiles = json.loads(s[i:j + 1].replace('\\\\', '\\'))
-R = json.loads(route_js.split('=', 1)[1].strip().rstrip(';'))
+R = json.loads(route[1])
 q = struct.unpack('<%dh' % (R['n'] * 2), base64.b64decode(R['p']))
 P = [(q[2 * k] / 4, q[2 * k + 1] / 4) for k in range(R['n'])][::5]
 
