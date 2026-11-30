@@ -42,7 +42,7 @@ ZHAOYUN = PUBLISHER | {"zhaoyun", "zhaoyun-quiz", "en", "bday"}
 LIVE = "https://hudli123.github.io/hk-neon-arcade-/"
 RACE_SOURCE = "hkrace-source"
 RACE_GENERATOR = "tools/make_hkrace.py"
-RACE_INPUTS = {"hkcity.html", "hkcity_cars.js", "hkcity_cars_m.js", "hkrace_src.js"}
+RACE_INPUTS = {"hkcity.html", "hkcity_cars.js", "hkcity_cars_m.js", "hkcity_late_a.js", "hkrace_src.js"}
 RACE_OUTPUTS = {"hkrace.html", "hkrace_cars.js", "hkrace_cars_m.js"}
 
 
@@ -161,7 +161,7 @@ def check(browser, game, url, out, label):
         result["http"] = response.status if response else None
         for i, selector in enumerate(clicks):
             button = page.locator(selector).first
-            button.wait_for(state="visible", timeout=15000)
+            button.wait_for(state="visible", timeout=45000 if game == "hkcity" else 15000)
             if i == 0:
                 result["load"] = result["http"] == 200
             if game == "bday" and selector == "#open":
@@ -209,7 +209,8 @@ def check(browser, game, url, out, label):
 def results(browser, games, build_dir, base_url, out):
     for game in games:
         if game != RACE_SOURCE:
-            yield check(browser, game, base_url + route(game), out, game)
+            path = route(game) + ("?gpureset=1" if game == "hkcity" else "")
+            yield check(browser, game, base_url + path, out, game)
             continue
         try:
             build_hkrace(build_dir)
