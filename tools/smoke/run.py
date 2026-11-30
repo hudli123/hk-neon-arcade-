@@ -11,9 +11,9 @@ from threading import Thread
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-BRAWLER = ("GAME.state === 'play'", "[player.x, player.z]", "w")
-DRIFT = ("GAME.state === 'play' && GAME.count <= 0 && GAME.player.v > 5",
-         "GAME.player.h", "ArrowLeft")
+BRAWLER = ("GAME.state === 'play'", "player.runT", "w")
+DRIFT = ("GAME.state === 'play' && GAME.count <= 0 && GAME.player.v > 5 && Math.abs(GAME.player.steerVis) < 0.05",
+         "GAME.player.steerVis > 0.25", "ArrowLeft")
 QUIZ = ("GAME.state === 'play' && !document.querySelector('#qp').hidden", *BRAWLER[1:])
 GAMES = {
     "hkcity": (["#hclose", "#mWalk"], "cam.mode === 'walk'", "[cam.wx, cam.wz]", "w"),
@@ -22,14 +22,14 @@ GAMES = {
     "racer": (["#start"], *DRIFT),
     "racer-zh": (["#start"], *DRIFT),
     "breaker": (["#start"], "GAME.state === 'play'", "balls[0].stuck", "Space"),
-    "rooftop": (["#start"], "GAME.state === 'play'", "GAME.jumps", "ArrowUp"),
-    "towerdefense": (["#start"], "GAME.state === 'play'", "GAME.wave", "#next"),
+    "rooftop": (["#start"], "GAME.state === 'play'", "GAME.vy > 0", "ArrowUp"),
+    "towerdefense": (["#start"], "GAME.state === 'play'", "GAME.wave === 1 && GAME.money > 150", "#next"),
     "dimsum": (["#start"], "GAME.state === 'play'", "GAME.moves",
                ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"]),
     "starbreakout": (["#start"], "state === 'play' && Math.abs(ship.position.x) < 0.05",
                      "ship.position.x > 0.25", "ArrowRight"),
-    "hkrace": (["#start"], "RACE.GAME.state === 'play' && RACE.GAME.count <= 0 && RACE.player.v > 5",
-               "RACE.player.h", "ArrowLeft"),
+    "hkrace": (["#start"], "RACE.GAME.state === 'play' && RACE.GAME.count <= 0 && RACE.player.v > 5"
+               " && Math.abs(RACE.player.steerVis) < 0.05", "RACE.player.steerVis > 0.25", "ArrowLeft"),
     "zhaoyun-quiz": (["html:not(.qwait) #start"], *QUIZ),
     "en": ([".fbtn:enabled"], *BRAWLER),
     "bday": (["#demo", "#make", "#open", "html:not(.qwait) #start"], *QUIZ),
