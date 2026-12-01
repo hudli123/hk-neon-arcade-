@@ -21,7 +21,7 @@ a.card img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;backgrou
 .sec{max-width:1100px;margin:44px auto 14px;font-size:clamp(20px,3.4vw,28px);letter-spacing:.08em;color:var(--mut);text-align:center}
 #mine{max-width:1100px;margin:28px auto 0;color:var(--mut);font-size:13px;text-align:center}
 </style>
-<header><h1>HK NEON ARCADE</h1><p>Ten games. No download, no sign-up. Pick one.</p></header>
+<header><h1>HK NEON ARCADE</h1><p>Eleven games. No download, no sign-up. Pick one.</p></header>
 <div class="grid" id="grid"></div>
 <h2 class="sec">教學工具 · FOR TEACHERS &amp; PUBLISHERS</h2>
 <div class="grid" id="tools"></div>
@@ -30,6 +30,7 @@ a.card img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;backgrou
 const GAMES = [
   ['hkcity', '香港 3D 城市 HK 3D CITY', 'Real Kowloon from government 3D data · open world, missions, street race, fly-over'],
   ['zhaoyun', '單騎破陣', 'Zhao Yun brawler · pick Zhao Yun or Guan Yu · 3–4 min'],
+  ['celebrity-brawl', '名人亂鬥 CELEBRITY BRAWL', 'One-on-one fighting · six fighters · best of three', 'zhaoyun.html#duel=1'],
   ['agent', 'GENTLEMAN AGENT 紳士特工', 'Story mode: 5 missions, 5 bosses · 20+ min'],
   ['racer', 'KOWLOON DRIFT', 'Street racing · 2 min'],
   ['racer-zh', '香港飛車', 'Street racing · 2 min (Chinese UI)'],
@@ -46,8 +47,8 @@ const TOOLS = [
   ['publisher', '出版社／學校合作', '點運作、三個示範、成績紙、合作方案'],
 ];
 const grid = document.getElementById('grid');
-const card = (slug, name, tag, cta) => `<a class="card" href="${slug}.html" data-slug="${slug}"><img src="img/${slug}.jpg" alt="${name}"><div class="meta"><h2>${name}</h2><div class="tag">${tag}</div><span class="play">${cta}</span></div></a>`;
-for (const [slug, name, tag] of GAMES) grid.insertAdjacentHTML('beforeend', card(slug, name, tag, 'PLAY ▶'));
+const card = (slug, name, tag, cta, href = slug + '.html') => `<a class="card" href="${href}" data-slug="${slug}"><img src="img/${slug}.jpg" alt="${name}"><div class="meta"><h2>${name}</h2><div class="tag">${tag}</div><span class="play">${cta}</span></div></a>`;
+for (const [slug, name, tag, href] of GAMES) grid.insertAdjacentHTML('beforeend', card(slug, name, tag, 'PLAY ▶', href));
 const tools = document.getElementById('tools');
 for (const [slug, name, tag] of TOOLS) tools.insertAdjacentHTML('beforeend', card(slug, name, tag, 'OPEN ▶'));
 // your own play history on this device (the games write it to localStorage)
