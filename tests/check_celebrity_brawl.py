@@ -7,6 +7,24 @@ from playwright.sync_api import sync_playwright
 BASE = os.environ.get('BRAWL_TEST_URL', 'http://127.0.0.1:8765/zhaoyun.html')
 SHOTS = os.environ.get('BRAWL_SHOTS')
 
+def check_early_hawking(page):
+    pending = []
+    page.route('**/zy_rig_zhanghe.js', lambda route: pending.append(route))
+    page.goto(BASE + '?duel=1&lang=en&p2=hawking')
+    page.wait_for_function('window.MPROP?.hawking && !window.MRIG.zhanghe && !!window.setBossRig')
+    page.locator('button[data-f="rocket"]').click(timeout=8000)
+    state = '''() => DUEL.on && GAME.state === 'play' && DUEL.f2 === 'hawking' &&
+        bossG.children.some(o => o.isMesh && o.visible && o.geometry.attributes.uv?.normalized) &&
+        !bossG.userData.hal.visible && !window.__bossRig?.R.group.visible &&
+        !(BOSS.parts.torso || []).some(o => o.visible)'''
+    assert pending and page.evaluate(state), 'Hawking must start as P2 before Zhang He loads'
+    pending[0].continue_()
+    page.unroute('**/zy_rig_zhanghe.js')
+    page.evaluate('() => window.ZY_ASSETS2')
+    assert page.evaluate("window.__bossRig?.id === 'zhanghe'") and page.evaluate(state), (
+        'Late Zhang He load must not cover the hover-chair')
+    print('Hawking P2 starts before Zhang He loads and keeps the hover-chair after load')
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
         '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -16,6 +34,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     try:
+        check_early_hawking(page)
         for fighter, name in [('einstein', 'E=mc²'), ('hawking', 'Black Hole'), ('financier', 'Money Rain')]:
             page.goto(BASE + '?duel=1&lang=en')
             button = page.locator(f'button[data-f="{fighter}"]')

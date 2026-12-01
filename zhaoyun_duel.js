@@ -117,6 +117,7 @@
     if (chairs[who]) chairs[who].visible = show;
   }
   const stepChairs = (dt) => {
+    if (chairs.p2?.visible && !window.__bossRig) BOSS.each(o => { o.visible = false; });
     for (const [who, m] of Object.entries(chairs)) {
       if (!m.visible) continue;
       const p1 = who === 'p1', f = p1 ? player : boss;
@@ -216,18 +217,22 @@
     window.NO_SUZAKU = !!D.f2;   // 對手係名人鬥士：唔放張郃嘅朱雀，只用自己嘅絕招
     setHeroMesh(p1 || 'zy');
     showChair('p1', p1 === 'hawking');
-    if (window.setBossRig) {
-      window.setBossRig(p2 && p2 !== 'hawking' ? p2 : 'zhanghe');
-      if (p2 === 'hawking') {
+    window.setBossRig?.(p2 && p2 !== 'hawking' ? p2 : 'zhanghe');
+    if (p2 === 'hawking') {
+      if (window.__bossRig) {
         window.__bossRig.R.group.visible = false;
         window.__bossRig = { ...window.__bossRig, fist: true };
-        bossG.userData.hal.visible = false;
       }
+      bossG.userData.hal.visible = false;
+    } else if (chairs.p2?.visible && !window.__bossRig) {
+      BOSS.each(o => { o.visible = true; });
+      bossG.userData.hal.visible = true;
     }
     showChair('p2', p2 === 'hawking');
     setStage(D.f2 in STG ? D.f2 : 'rocket');
   }
   meshesReady.then(() => { applyRigs(); const s = document.getElementById('pick'); if (s) s.dispatchEvent(new Event('duelmeshesloaded')); });
+  window.ZY_ASSETS2?.then(() => { if (chairs.p2?.visible) applyRigs(); });
 
   const Q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1));
   const pickId = (v, not) => (v in FIGHTERS && v !== not) ? v : null;
@@ -810,7 +815,7 @@
         }
       } else if (b.st === LIGHT) {   // 輕斬 0.42 秒
         hal.rotation.set(0, lerp(1.3, -1.7, Math.min(1, b.t / 0.26)), 0);
-        if (!b.hitDone && b.t > 0.16) { b.hitDone = 1; const fist = !!window.__bossRig?.fist; if (d < (fist ? 2.6 : 4.6) && Math.abs(angDiff(face, b.yaw)) < 1.5) hurtPlayer(14, b.x, b.z, false);
+        if (!b.hitDone && b.t > 0.16) { b.hitDone = 1; const fist = chairs.p2?.visible || !!window.__bossRig?.fist; if (d < (fist ? 2.6 : 4.6) && Math.abs(angDiff(face, b.yaw)) < 1.5) hurtPlayer(14, b.x, b.z, false);
           for (let k = 0; k < 8; k++) { const a = b.yaw - 1 + k / 8 * 2, rr = fist ? 2 : 3.4; emit(b.x + Math.sin(a) * rr, 1.5, b.z + Math.cos(a) * rr, 0, 0, 0, .22, 1.2, 0xff5a8a); } }
         if (b.t > 0.42) { b.st = 0; b.cd = 0.12; }
       } else if (b.st === DODGE) {   // 閃避 0.4 秒
