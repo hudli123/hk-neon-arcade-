@@ -247,7 +247,7 @@
     else { const inv = player.inv; player.inv = 0; hurtPlayer(dmg, fx, fz, big); if (player.inv < inv) player.inv = inv; }
   };
   const chipDmg = (who, dmg, fx, fz) => {   // 細傷害：唔硬直、唔擊退；會打死先行正常 dmgTo
-    if (who === 'p2' && bossImmune()) return;
+    if (who === 'p2' ? bossImmune() : player.inv > 0 || player.st === 'musou') return;
     const F = who === 'p2' ? boss : player;
     if (F.hp - dmg <= 0) return dmgTo(who, dmg, fx, fz, false);
     F.hp -= dmg; if (who === 'p2') boss.flash = Math.max(boss.flash || 0, .06);

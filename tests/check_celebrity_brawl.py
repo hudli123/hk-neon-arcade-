@@ -66,6 +66,29 @@ def check_pulse_dodge(page):
     assert result == [23, 0, 11], result
     print('Money Rain: P2 dodge blocks non-lethal pulses; damage resumes after immunity')
 
+def check_p1_pulse_dodge(page):
+    result = page.evaluate('''() => {
+        Object.assign(DUEL, {f1: 'rocket', f2: 'financier', two: true});
+        GAME.start();
+        Object.assign(player, {x: 0, z: 2, inv: 0});
+        Object.assign(boss, {x: 0, z: -2, cd: 0});
+        hitstop = 0;
+        DUEL.m2 = 100;
+        DUEL.p2in.spec = 1;
+        GAME.step(.01);
+        const fields = DUEL.state().fields;
+        for (let i = 0; i < 7; i++) GAME.step(.05);
+        const hp = player.hp;
+        IN.dodge = 1;
+        GAME.step(.05);
+        const during = [player.st, player.inv > 0, hp - player.hp];
+        player.dodgeX = player.dodgeZ = 0;
+        for (let i = 0; i < 8; i++) GAME.step(.05);
+        return [fields, ...during, player.inv, hp - player.hp];
+    }''')
+    assert result == [1, 'dodge', True, 0, 0, 11], result
+    print('Money Rain: P1 dodge blocks non-lethal pulses; damage resumes after immunity')
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
         '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -124,6 +147,7 @@ with sync_playwright() as p:
             if fighter == 'financier':
                 check_pulse_timing(page)
                 check_pulse_dodge(page)
+                check_p1_pulse_dodge(page)
         assert not errors, errors
         print('No browser console errors')
         for width, height in [(390, 844), (844, 390), (740, 360)]:
