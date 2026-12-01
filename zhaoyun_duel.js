@@ -25,6 +25,12 @@
   #dhud .nm span{white-space:nowrap}body.en #title h1{font-size:clamp(30px,7.5vw,96px)}body.en #bM{font-size:10px!important;letter-spacing:0}body.en #bD{font-size:11px!important;letter-spacing:0}
   #dlang{position:absolute;right:14px;top:14px;margin:0;font:inherit;font-size:13px;padding:5px 14px;border-radius:16px;letter-spacing:0;background:rgba(20,20,30,.6);border:1px solid rgba(255,255,255,.5);color:#fff;cursor:pointer}@media (max-height:420px){#dlang{top:30px}}
   #pick .fbtn.pickme{animation:dnetpulse 1s infinite}
+  @media (max-width:920px){
+    #title #pick{width:100%;gap:6px}
+    #title #pick .fbtn{box-sizing:border-box;flex:0 0 calc((100% - 12px)/3);min-width:0;margin:0;padding:6px 8px;align-items:center;font-size:13px;letter-spacing:.4px}
+    #title #pick .fbtn small{letter-spacing:0}
+  }
+  @media (max-width:480px){#title #pick .fbtn{flex-basis:calc((100% - 6px)/2)}}
   @keyframes dnetpulse{0%,100%{box-shadow:0 0 0 2px #ffe08a}50%{box-shadow:0 0 16px 5px #ffe08a}}`;
   document.head.appendChild(css);
   const hud = document.createElement('div'); hud.id = 'dhud'; hud.hidden = true;
@@ -37,20 +43,28 @@
   const say = (t, ms = 1100) => { rb.textContent = t; rb.style.opacity = 1; clearTimeout(say.h); say.h = setTimeout(() => { rb.style.opacity = 0; }, ms); if (D.net === 'host') netSend({ t: 'say', x: t, ms }); };
 
 
-  // ===== 四個名人（私人版）。換 Meshy 模型時只需改 rig；絕招邏輯喺下面 cast() =====
+  // ===== 名人（私人版）=====
   const FIGHTERS = {
     rocket: { name: T('火箭商人', 'Rocket Tycoon'), short: T('火箭', 'Rocket'), rig: 'zy', col: '#ff5a3c', hp: 400, scale: 1, spec: 'rocket', specName: T('火鳳凰降臨', 'Phoenix Rocket'), specHint: T('射火箭上天再炸落嚟', 'Rocket strike from the sky'), mGain: .5 },
     tariff: { name: T('關稅大帝', 'Tariff Emperor'), short: T('關稅', 'Tariff'), rig: 'zy', col: '#ffd24a', hp: 440, scale: 1, spec: 'wall', specName: T('關稅牆！', 'Tariff Wall!'), specHint: T('火牆封住對手 5 秒', 'Fire wall trap, 5 seconds') },
     chip:   { name: T('晶片教主', 'Chip Guru'), short: T('晶片', 'Chip'), rig: 'zy', col: '#39ff14', hp: 400, scale: 1, spec: 'chips', specName: T('晶片生成', 'Chip Storm'), specHint: T('28 塊晶片追蹤', '28 homing chips') },
+    einstein: { name: T('相對論博士', 'Dr Relativity'), short: T('相對論', 'Relativity'), rig: 'zy', col: '#95dcff', hp: 380, scale: 1, pace: 1.15, spec: 'relativity', specName: 'E=mc²', specHint: T('對手減速一半 4 秒', 'Halves opponent speed for 4 seconds') },
+    hawking: { name: T('黑洞教授', 'Professor Black Hole'), short: T('黑洞', 'Black Hole'), rig: 'zy', col: '#bf9dff', hp: 420, scale: 1, spec: 'vortex', specName: T('黑洞', 'Black Hole'), specHint: T('漩渦吸住對手並扣血', 'Vortex pulls and damages opponents') },
+    financier: { name: T('神秘金主', 'The Financier'), short: T('金主', 'Financier'), rig: 'zy', col: '#a6e983', hp: 430, scale: 1, spec: 'money', specName: T('銀紙雨', 'Money Rain'), specHint: T('銀紙從天而降，打中範圍內對手', 'Falling cash hits opponents in the area') },
   };
   const HEADLINE = {
     rocket: (w) => T(`【突發】火箭商人嘅火箭落返自己頭上；${w}：「唔關我事」`, `BREAKING: Rocket Tycoon's rocket lands on his own head. ${w}: "Not my problem."`),
     tariff: (w) => T(`【突發】關稅大帝敗陣，宣布對${w}加徵 300% 關稅，市場冇反應`, `BREAKING: Tariff Emperor loses and announces a 300% tariff on ${w}. Markets do not react.`),
     chip:   (w) => T(`【突發】晶片教主敗陣，宣布下季推新卡——即日售罄；${w}冇買到`, `BREAKING: Chip Guru loses and announces a new card for next quarter. Sold out the same day. ${w} did not get one.`),
+    einstein: () => T('【突發】相對論博士敗陣：「相對嚟講，差好少啫。」', 'Dr Relativity loses, says it was relatively close.'),
+    hawking: () => T('【突發】黑洞教授敗陣：「勝算跌咗入事件視界。」', 'Professor Black Hole loses: “My odds crossed the event horizon.”'),
+    financier: () => T('【突發】神秘金主敗陣，將今次輸波列為營運開支。', 'The Financier loses and writes it off as a business expense.'),
   };
-  // ===== 火箭商人 Meshy 模型：只喺單挑模式額外下載（正常趙雲模式唔會入呢個檔）=====
-  const MESH = { rocket: 'musk', tariff: 'trump', chip: 'jensen' };   // 鬥士 → Meshy 模型（冇載到就用返趙雲／張郃）
-  const muskReady = (async () => {
+  // ===== Meshy 模型：只喺單挑模式額外下載 =====
+  const MESH = { rocket: 'musk', tariff: 'trump', chip: 'jensen', einstein: 'einstein', hawking: 'hawking', financier: 'financier' };
+  Object.assign(window.FIST_RIG, { einstein: 1, financier: 1 });
+  const assetOf = (id) => id === 'hawking' ? window.MPROP?.hawking : window.MRIG?.[id];
+  const meshesReady = (async () => {
     const get = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); });
     const run = (b, f) => { const s = document.createElement('script'); s.text = new TextDecoder().decode(b) + '\n//# sourceURL=' + f; document.head.appendChild(s); };
     try { run(await get('zy_clips_fist.js'), 'zy_clips_fist.js'); } catch (e) { console.warn('fist clips load failed', e); return; }
@@ -58,31 +72,66 @@
       try {
         const [jb, tb] = await Promise.all([get('zy_rig_' + id + '.js'), get('zy_tex_' + id + '.webp')]);
         run(jb, 'zy_rig_' + id + '.js');
-        if (window.MRIG && window.MRIG[id]) window.MRIG[id].tex = URL.createObjectURL(new Blob([tb], { type: 'image/webp' }));
+        const model = assetOf(id);
+        if (model) model.tex = URL.createObjectURL(new Blob([tb], { type: 'image/webp' }));
       } catch (e) { console.warn(id + ' load failed', e); }
     }));
   })();
   // ---- 主角模型切換：CHARS.zy 可以掛多個 rig，按 f1 揀邊個現形/動畫；趙雲 mesh + 槍照舊 ----
   const MUSK_SCALE = 1.12;   // musk bbox 高 1.80m（同 zy 1.80 / zhanghe 1.85 同級），用返趙雲嘅 1.12
-  const heroRigs = {};   // 'zy' | 'musk' | 'trump' | 'jensen' -> { mrig, rigUpdate }（rigUpdate 係 attach() 入面同一部狀態機，唔使複製）
+  const heroRigs = {};
   function setHeroMesh(id) {   // id: 'zy' | MESH 入面嘅模型
     const C = CHARS && CHARS.zy; if (!C || !C.mrig) return false;
     if (!heroRigs.zy) heroRigs.zy = { mrig: C.mrig, rigUpdate: C.rigUpdate };
-    if (id !== 'zy' && !heroRigs[id]) {
+    if (id !== 'zy' && id !== 'hawking' && !heroRigs[id]) {
       if (!window.MRIG || !window.MRIG[id] || !window.MRIG_ATTACH) return false;
       window.MRIG_ATTACH(C, id, MUSK_SCALE);   // attach 會暫時將 C.mrig/rigUpdate 指向新 rig
       if (window.MCLIPS_FIST && window.addClipBank) window.addClipBank(C.mrig, window.MCLIPS_FIST, window.MRIG[id]);
       heroRigs[id] = { mrig: C.mrig, rigUpdate: C.rigUpdate };
       C.mrig = heroRigs.zy.mrig; C.rigUpdate = heroRigs.zy.rigUpdate;
     }
+    const chair = id === 'hawking';
     const use = heroRigs[id] ? id : 'zy';
     C.mrig = heroRigs[use].mrig; C.rigUpdate = heroRigs[use].rigUpdate;
-    for (const k in heroRigs) heroRigs[k].mrig.group.visible = k === use;
-    C.w.visible = use === 'zy';   // Meshy 角色冇槍
-    window.HERO_MOVES = use !== 'zy' ? 'fist' : null;   // Meshy 角色：N/CH 轉拳腳表
-    window.MUSOU_GAIN = use !== 'zy' && F1() ? F1().mGain || 1 : 1;   // musk 氣慢啲（mGain）
+    for (const k in heroRigs) heroRigs[k].mrig.group.visible = !chair && k === use;
+    const fist = chair || use !== 'zy';
+    C.w.visible = !fist;
+    window.HERO_MOVES = fist ? 'fist' : null;
+    window.MUSOU_GAIN = fist && F1() ? F1().mGain || 1 : 1;
     return true;
   }
+  const chairs = {};
+  function showChair(who, show) {
+    if (show && !chairs[who]) {
+      const R = assetOf('hawking'), g = new THREE.BufferGeometry();
+      const dec = (s, Type) => new Type(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer);
+      g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(dec(R.pos, Int16Array), v => v / R.Q), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(dec(R.nrm, Int8Array), 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(dec(R.uv, Uint16Array), 2, true));
+      g.setIndex(new THREE.BufferAttribute(dec(R.idx, Uint16Array), 1));
+      const map = new THREE.TextureLoader().load(R.tex); map.flipY = false;
+      const chair = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map }));
+      (who === 'p1' ? hero : bossG).add(chair);
+      chairs[who] = chair;
+    }
+    if (chairs[who]) chairs[who].visible = show;
+  }
+  const stepChairs = (dt) => {
+    if (chairs.p2?.visible && !window.__bossRig) BOSS.each(o => { o.visible = false; });
+    for (const [who, m] of Object.entries(chairs)) {
+      if (!m.visible) continue;
+      const p1 = who === 'p1', f = p1 ? player : boss;
+      const attack = p1 ? ['attack', 'charge', 'dive'].includes(f.st) : [1, 2, 3, 6, 22].includes(f.st);
+      const hurt = p1 ? f.st === 'hurt' : f.flash > 0 || f.st === 5;
+      const dodge = p1 ? f.st === 'dodge' : f.st === 23;
+      m.position.y = .27 + .10 * Math.sin(GAME.t * 6);
+      m.rotation.x = lerp(m.rotation.x, hurt ? -.22 : attack ? .25 : 0, Math.min(1, dt * 14));
+      m.rotation.z = attack ? .22 * Math.sin(f.t * 15) : 0;
+      m.rotation.y = dodge ? TAU * Math.min(1, f.t / .4) : attack ? .36 * Math.sin(f.t * 11) : 0;
+      m.material.emissive.setHex(hurt ? 0x8888aa : 0x051022);
+      if (Math.random() < dt * 35) emit(f.x, f.y + .18, f.z, rand(-.7, .7), -2, rand(-.7, .7), .24, .65, 0x5adfff);
+    }
+  };
   // ===== 舞台：跟對手換場景（火箭發射台／金色大堂／伺服器房），全部程式砌，冇額外檔案 =====
   ARENA = 15;   // 單挑：30 米擂台（原本城池 124 米）
   const SC = window.ZY_SCENERY, STG = {}; let stageNow = null;
@@ -164,13 +213,26 @@
   const stageTick = () => { const S = stageNow && STG[stageNow].built; if (S && S.g.userData.tick) S.g.userData.tick(performance.now() / 1000); };
   D.setStage = setStage; setStage('rocket');
   function applyRigs() {
-    const have = (f) => MESH[f] && window.MRIG && window.MRIG[MESH[f]] ? MESH[f] : null;
+    const have = (f) => assetOf(MESH[f]) ? MESH[f] : null, p1 = have(D.f1), p2 = have(D.f2);
     window.NO_SUZAKU = !!D.f2;   // 對手係名人鬥士：唔放張郃嘅朱雀，只用自己嘅絕招
-    setHeroMesh(have(D.f1) || 'zy');
-    if (window.setBossRig) window.setBossRig(have(D.f2) || 'zhanghe');
+    setHeroMesh(p1 || 'zy');
+    showChair('p1', p1 === 'hawking');
+    window.setBossRig?.(p2 && p2 !== 'hawking' ? p2 : 'zhanghe');
+    if (p2 === 'hawking') {
+      if (window.__bossRig) {
+        window.__bossRig.R.group.visible = false;
+        window.__bossRig = { ...window.__bossRig, fist: true };
+      }
+      bossG.userData.hal.visible = false;
+    } else if (chairs.p2?.visible && !window.__bossRig) {
+      BOSS.each(o => { o.visible = true; });
+      bossG.userData.hal.visible = true;
+    }
+    showChair('p2', p2 === 'hawking');
     setStage(D.f2 in STG ? D.f2 : 'rocket');
   }
-  muskReady.then(() => { applyRigs(); const s = document.getElementById('pick'); if (s) s.dispatchEvent(new Event('muskloaded')); });
+  meshesReady.then(() => { applyRigs(); const s = document.getElementById('pick'); if (s) s.dispatchEvent(new Event('duelmeshesloaded')); });
+  window.ZY_ASSETS2?.then(() => { if (chairs.p2?.visible) applyRigs(); });
 
   const Q = new URLSearchParams(location.search.slice(1) + '&' + location.hash.slice(1));
   const pickId = (v, not) => (v in FIGHTERS && v !== not) ? v : null;
@@ -185,6 +247,7 @@
     else { const inv = player.inv; player.inv = 0; hurtPlayer(dmg, fx, fz, big); if (player.inv < inv) player.inv = inv; }
   };
   const chipDmg = (who, dmg, fx, fz) => {   // 細傷害：唔硬直、唔擊退；會打死先行正常 dmgTo
+    if (who === 'p2' ? bossImmune() : player.inv > 0 || player.st === 'musou') return;
     const F = who === 'p2' ? boss : player;
     if (F.hp - dmg <= 0) return dmgTo(who, dmg, fx, fz, false);
     F.hp -= dmg; if (who === 'p2') boss.flash = Math.max(boss.flash || 0, .06);
@@ -373,9 +436,89 @@
   };
   const clearPhx = () => { if (!PHX) return; if (PHX.ring) scene.remove(PHX.ring); if (PHX.m) scene.remove(PHX.m); if (PHX.who === 'p1' && player.st === 'phoenix') player.st = 'idle'; if (PHX.who === 'p2' && boss.st === PHXST) boss.st = 0; PHX = null; };
 
+  const FIELD = {
+    relativity: { life: 4, radius: 1.6, color: 0x95dcff },
+    vortex: { life: 2.4, radius: 5, color: 0xbf9dff, damage: 8 },
+    money: { life: 2.4, radius: 4, color: 0xa6e983, damage: 11 },
+  };
+  const fields = {}, fieldMeshes = {};
+  const fieldRing = new THREE.TorusGeometry(1, .024, 8, 48);
+  const cashGeo = new THREE.BoxGeometry(.5, .11, .28), cashBand = new THREE.BoxGeometry(.12, .115, .285);
+  const mkField = (spec) => {
+    const g = new THREE.Group(), col = FIELD[spec].color;
+    const light = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, depthWrite: false });
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(fieldRing, light);
+      m.rotation.x = -Math.PI / 2; m.position.y = .08 + i * .21; g.add(m);
+    }
+    if (spec === 'vortex') {
+      const core = new THREE.Mesh(new THREE.SphereGeometry(.53, 16, 12), new THREE.MeshBasicMaterial({ color: 0x190b29 }));
+      core.position.y = .61; g.add(core);
+    } else if (spec === 'money') {
+      const gold = new THREE.MeshBasicMaterial({ color: 0xe9c864 });
+      for (let i = 0; i < 12; i++) {
+        const box = new THREE.Group();
+        box.add(new THREE.Mesh(cashGeo, light), new THREE.Mesh(cashBand, gold)); g.add(box);
+      }
+    }
+    scene.add(g); return g;
+  };
+  const drawFields = (active) => {
+    for (const m of Object.values(fieldMeshes)) m.visible = false;
+    for (const who of ['p1', 'p2']) {
+      const a = active[who], spec = (who === 'p1' ? F1() : F2())?.spec, f = FIELD[spec];
+      if (!a || !f) continue;
+      const key = who + spec, g = fieldMeshes[key] || (fieldMeshes[key] = mkField(spec)), t = f.life - a.t;
+      g.visible = true; g.position.set(a.x, 0, a.z);
+      for (let i = 0; i < 3; i++) {
+        const m = g.children[i];
+        m.scale.setScalar(f.radius * (1 - i * .26 + .045 * Math.sin(t * 9 - i)));
+        m.rotation.y = spec === 'vortex' ? .24 * Math.cos(t * 6 - i * 2) : 0;
+      }
+      if (spec === 'money') for (let i = 3; i < g.children.length; i++) {
+        const m = g.children[i], angle = i * 2.4, rad = f.radius * Math.sqrt((i - 2) / 13), drop = (t * 2 + i * .137) % 1;
+        m.position.set(Math.cos(angle) * rad, .13 + (1 - drop) * 6, Math.sin(angle) * rad);
+        m.rotation.set(t * 3 + i, t * 2 + i, .3);
+      }
+    }
+  };
+  const castField = (who, spec, x, z, tx, tz) => {
+    const f = FIELD[spec], d = Math.hypot(x - tx, z - tz) || 1, offset = spec === 'vortex' ? Math.min(d * .5, 2.1) : 0;
+    fields[who] = { t: f.life, x: tx + (x - tx) / d * offset, z: tz + (z - tz) / d * offset, tick: 0 };
+    SND.musou(); ring(tx, tz, f.radius, f.color, .55);
+  };
+  const stepFields = (dt) => {
+    const pulse = .4, eps = 1e-9;
+    for (const [who, a] of Object.entries(fields)) {
+      const activeDt = Math.min(dt, a.t);
+      a.t -= dt;
+      const expired = a.t <= eps;
+      if (expired) delete fields[who];
+      const spec = (who === 'p1' ? F1() : F2()).spec, f = FIELD[spec];
+      const tgt = other(who), p = tgt === 'p1' ? player : boss;
+      if (!aliveOf(tgt)) continue;
+      if (spec === 'relativity') { a.x = p.x; a.z = p.z; continue; }
+      const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
+      if (d >= f.radius) { a.tick = 0; continue; }
+      if (spec === 'vortex' && d > .02) {
+        const pull = Math.min(d, 4 * activeDt) / d; p.x += dx * pull; p.z += dz * pull;
+      }
+      a.tick += activeDt;
+      while (aliveOf(tgt) && a.tick >= pulse + (expired ? eps : -eps)) {
+        a.tick -= pulse; chipDmg(tgt, f.damage, a.x, a.z);
+        ring(p.x, p.z, 1.2, f.color, .23);
+      }
+    }
+    drawFields(fields);
+  };
+  const clearFields = () => { delete fields.p1; delete fields.p2; drawFields(fields); };
+  const paceOf = (who) => fields[other(who)] && (who === 'p1' ? F2() : F1()).spec === 'relativity' ? .5 : 1;
+  const sp1 = stepPlayer;
+  stepPlayer = (dt) => sp1(dt * paceOf('p1'));
+
   // ---- 放絕招 ----
-  D.FIGHTERS = FIGHTERS; D.state = () => ({ pr: PR.length, wall: W && W.who, wallBy: W && W.by, wallT: W && +W.t.toFixed(1), ram: RAM && RAM.who });
-  const busy = (who) => (RAM && RAM.who === who) || (W && W.by === who) || (PHX && PHX.who === who) || PR.some((o) => o.who === who);
+  D.FIGHTERS = FIGHTERS; D.state = () => ({ pr: PR.length, wall: W && W.who, wallBy: W && W.by, wallT: W && +W.t.toFixed(1), ram: RAM && RAM.who, fields: Object.keys(fields).length });
+  const busy = (who) => (RAM && RAM.who === who) || (W && W.by === who) || (PHX && PHX.who === who) || fields[who] || PR.some((o) => o.who === who);
   const cast = (who) => {
     const F = who === 'p1' ? F1() : F2(); if (!F) return;
     const [x, z] = posOf(who), [tx, tz] = posOf(other(who)), a = Math.atan2(tx - x, tz - z);
@@ -388,6 +531,7 @@
         shoot({ kind: 'chip', who, m: mkChip(), x: x + Math.sin(b) * 1.4, y: y0, y0, z: z + Math.cos(b) * 1.4, a: b, sp: rand(14, 18), turn: 3.8, life: 3, dmg: 3, r: 1.2, big: false, delay: .1 + k * .07 }); } break;
       case 'wall': castWall(who); break;
       case 'ram': castRam(who); break;
+      case 'relativity': case 'vortex': case 'money': castField(who, F.spec, x, z, tx, tz); break;
     }
   };
   D.cast = cast;
@@ -456,7 +600,7 @@
     t: 'snap', p: { x: player.x, y: player.y, z: player.z, yaw: player.yaw, st: player.st, tm: player.t, anim: player.move && player.move.anim, dur: player.move && player.move.dur, runT: player.runT, vy: player.vy, inv: player.inv, hp: player.hp, max: player.max, mus: player.musou, flash: player.flash, kx: player.kx, kz: player.kz, dodgeX: player.dodgeX, dodgeZ: player.dodgeZ },
     b: { x: boss.x, y: boss.y, z: boss.z, yaw: boss.yaw, st: boss.st, tm: boss.t, walkT: boss.walkT || 0, vx: boss.vx, vz: boss.vz, vy: boss.vy, hp: boss.hp, max: boss.max, flash: boss.flash, alive: boss.alive, spawned: boss.spawned, cd: boss.cd, poise: boss.poise },
     d: { round: D.round, p1: D.p1, p2: D.p2, t: D.t, on: D.on, ending: D.ending, m2: D.m2, m1: player.musou, camShake, hurtFlash, gt: GAME.t, phx: PHX && PHX.m ? { x: +PHX.m.position.x.toFixed(2), y: +PHX.m.position.y.toFixed(2), z: +PHX.m.position.z.toFixed(2), rx: +PHX.m.rotation.x.toFixed(2), ry: +PHX.m.rotation.y.toFixed(2) } : null },
-    fx: { pr: PR.map(o => ({ id: o.netId, kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, delay: o.delay || 0 })), wall: W && { x: W.x, z: W.z, t: W.t }, ram: RAM && { who: RAM.who, t: RAM.t, x: posOf(RAM.who)[0], z: posOf(RAM.who)[1] } }
+    fx: { pr: PR.map(o => ({ id: o.netId, kind: o.kind, x: o.x, y: o.y, z: o.z, a: o.a, delay: o.delay || 0 })), wall: W && { x: W.x, z: W.z, t: W.t }, ram: RAM && { who: RAM.who, t: RAM.t, x: posOf(RAM.who)[0], z: posOf(RAM.who)[1] }, fields }
   });
   let netFxId = 0;
   // PR mesh snapshots use stable IDs across packets.
@@ -522,7 +666,7 @@
     else if (m.t === 'say' && NET.role === 'guest') { rb.textContent = String(m.x || ''); rb.style.opacity = 1; clearTimeout(say.h); say.h = setTimeout(() => { rb.style.opacity = 0; }, Math.min(5000, Number(m.ms) || 1100)); }
     else if (m.t === 'over' && NET.role === 'guest') {
       D.on = false; D.ending = 0; D.p1 = Number(m.p1) || 0; D.p2 = Number(m.p2) || 0;
-      const win = !!m.win; over0(win); setOverText(win);
+      const win = !!m.win; over0(win); drawFields({}); setOverText(win);
     } else if (m.t === 'fx' && NET.role === 'guest' && m.k === 'cast') {
       const F = m.who === 'p1' ? F1() : F2(); if (F) { banner(`${F.name}${T('：', ': ')}${F.specName}`, F.col, m.who === 'p2'); if (m.who === 'p1') flash(.35); }
     } else if (m.t === 'fx' && NET.role === 'guest' && m.k === 'phx') {
@@ -534,6 +678,13 @@
   function setNetStatus(s) { if (netStatus) netStatus.textContent = s; }
   function showNetError(s) { if (netErr) { netErr.textContent = s; netErr.hidden = false; } }
   function renderNetUI() {
+    const myTurn = NET.role && NET.peer && ((NET.role === 'host' && !NET.hostF) || (NET.role === 'guest' && !NET.guestF));
+    for (const b of $('pick').querySelectorAll('.fbtn')) {
+      const ready = !!assetOf(MESH[b.dataset.f]);
+      b.disabled = !ready || (!!NET.role && (!NET.peer || NET.role === 'guest' && !!NET.guestF));
+      b.title = !ready ? T('載入中…', 'Loading…') : '';
+      b.classList.toggle('pickme', !!myTurn && !b.disabled);
+    }
     if (!netUI) return;
     const active = !!NET.role; netUI.hidden = false;
     if (netCode) netCode.textContent = !NET.code ? '' : (NET.role === 'guest' ? T(`已入房間 ${NET.code}`, `In room ${NET.code}`) : T(`房間碼：${NET.code}`, `Room code: ${NET.code}`));
@@ -555,8 +706,6 @@
     }
     if (netUI.querySelector('[data-net-action="cancel"]')) netUI.querySelector('[data-net-action="cancel"]').hidden = !active;
     const bp = $('bPause'); if (bp) bp.hidden = onlineLive();
-    const myTurn = active && NET.peer && ((NET.role === 'host' && !NET.hostF) || (NET.role === 'guest' && !NET.guestF));
-    for (const b of $('pick').querySelectorAll('.fbtn')) { b.disabled = (!!NET.role && (!NET.peer || NET.role === 'guest' && !!NET.guestF)) || (b.dataset.f === 'rocket' && !(window.MRIG && window.MRIG.musk)); b.classList.toggle('pickme', !!myTurn && !b.disabled); }
   }
   function initNetUI(sel, d2p, dp2) {
     const host = location.hostname;
@@ -599,6 +748,7 @@
   }
   function syncNetEffects() {
     const fx = NET.effects || {}, wanted = new Set();
+    drawFields(D.on ? fx.fields || {} : {});
     for (const o of fx.pr || []) {
       if (o.id == null) continue; wanted.add(o.id); let m = NET.fxMeshes.get(o.id);
       if (!m) { m = o.kind === 'rocket' ? mkRocket() : mkChip(); NET.fxMeshes.set(o.id, m); scene.add(m); }
@@ -642,7 +792,8 @@
   const LIGHT = 22, DODGE = 23; let b2inv = 0;
   const sb1 = stepBoss;
   stepBoss = function (dt) {
-    if (!D.two || !boss.alive) return sb1(dt);
+    dt *= paceOf('p2');
+    if (!D.two || !boss.alive) return sb1(dt * (boss.st === 0 ? F2()?.pace || 1 : 1));
     const b = boss, hal = bossG.userData.hal;
     b2inv = Math.max(0, b2inv - dt);
     if (GAME.state !== 'play') { P2IN.atk = P2IN.dash = P2IN.dodge = P2IN.spec = 0; return; }
@@ -657,7 +808,7 @@
       if (b.y > 0 || b.vy > 0) { b.vy -= 22 * dt; b.y += b.vy * dt; if (b.y <= 0) { b.y = 0; b.vy = 0; } }
       if (b.st === 0) {
         const mv = p2move();
-        if (mv) { b.x += mv[0] * 6 * dt; b.z += mv[1] * 6 * dt; b.yaw += angDiff(Math.atan2(mv[0], mv[1]), b.yaw) * Math.min(1, dt * 10); b.walkT = (b.walkT || 0) + dt * 9; }
+        if (mv) { const speed = 6 * (F2()?.pace || 1); b.x += mv[0] * speed * dt; b.z += mv[1] * speed * dt; b.yaw += angDiff(Math.atan2(mv[0], mv[1]), b.yaw) * Math.min(1, dt * 10); b.walkT = (b.walkT || 0) + dt * 9; }
         else b.yaw += angDiff(face, b.yaw) * Math.min(1, dt * 5);
         hal.rotation.set(-0.3, 0, 0);
         if (b.cd <= 0) {
@@ -668,7 +819,7 @@
         }
       } else if (b.st === LIGHT) {   // 輕斬 0.42 秒
         hal.rotation.set(0, lerp(1.3, -1.7, Math.min(1, b.t / 0.26)), 0);
-        if (!b.hitDone && b.t > 0.16) { b.hitDone = 1; const fist = !!(window.__bossRig && window.__bossRig.fist); if (d < (fist ? 2.6 : 4.6) && Math.abs(angDiff(face, b.yaw)) < 1.5) hurtPlayer(14, b.x, b.z, false);
+        if (!b.hitDone && b.t > 0.16) { b.hitDone = 1; const fist = chairs.p2?.visible || !!window.__bossRig?.fist; if (d < (fist ? 2.6 : 4.6) && Math.abs(angDiff(face, b.yaw)) < 1.5) hurtPlayer(14, b.x, b.z, false);
           for (let k = 0; k < 8; k++) { const a = b.yaw - 1 + k / 8 * 2, rr = fist ? 2 : 3.4; emit(b.x + Math.sin(a) * rr, 1.5, b.z + Math.cos(a) * rr, 0, 0, 0, .22, 1.2, 0xff5a8a); } }
         if (b.t > 0.42) { b.st = 0; b.cd = 0.12; }
       } else if (b.st === DODGE) {   // 閃避 0.4 秒
@@ -683,7 +834,8 @@
     P2IN.atk = P2IN.dash = P2IN.dodge = P2IN.spec = 0;
   };
   const hb1 = hitBoss;
-  hitBoss = function (...a) { if ((D.two && b2inv > 0) || boss.st === PHXST) return; return hb1.apply(this, a); };   // 火鳳凰期間無敵
+  const bossImmune = () => (D.two && b2inv > 0) || boss.st === PHXST;   // 閃避／火鳳凰期間無敵
+  hitBoss = function (...a) { if (!bossImmune()) return hb1.apply(this, a); };
   // 2P 鏡頭：側面望住兩個人，距離跟兩人相隔
   let camN = null, camP = null;
   const cam2p = (rdt) => {
@@ -757,7 +909,7 @@
     elec.pB = boss.hp; elec.pP = player.hp;
   };
   const svE = syncVisuals;
-  syncVisuals = function (dt, rdt) { svE(dt, rdt); stepElec(rdt); stageTick(); };
+  syncVisuals = function (dt, rdt) { svE(dt, rdt); stepChairs(rdt); stepElec(rdt); stageTick(); };
   D.p2in = P2IN;
 
   // 冇雜兵：唔再生兵，開波時清場
@@ -766,6 +918,7 @@
 
   const resetRound = () => {
     clearCrowd();
+    clearFields();
     clearPR(); clearWall(); clearRam(); clearPhx(); D.aiCd = F2() && F2().spec === 'rocket' ? rand(12, 15) : rand(3.5, 5); D.specBuf = 0; D.m2 = 0; camP = camN = null; window.__camOverride = null;
     if (D.net === 'host') { for (const k in NET.queue) NET.queue[k] = 0; NET.mv = null; NET.mvAt = 0; }
     Object.assign(player, { x: 0, z: 7, y: 0, vy: 0, yaw: Math.PI, hp: player.max, musou: 0, st: 'idle', t: 0, move: null, inv: 1 });
@@ -775,10 +928,11 @@
     say(T(`第 ${D.round} 回合`, `ROUND ${D.round}`));
   };
 
-  const start0 = GAME.start.bind(GAME);
+  const start0 = GAME.start.bind(GAME), basePace = CHARS.zy.speed;
   GAME.start = function (c) {
     if (!D.f2) { const rest = Object.keys(FIGHTERS).filter((k) => k !== D.f1); D.f2 = rest[Math.floor(Math.random() * rest.length)]; }
     start0(c || F1().rig);
+    CHARS.zy.speed = basePace * (F1().pace || 1);
     player.max = F1().hp; player.hp = player.max;
     hero.scale.setScalar(1.12 * F1().scale); bossG.scale.setScalar(1.3 * F2().scale);
     applyRigs();
@@ -792,6 +946,7 @@
   // 一局完：by = 'p1' | 'p2' | 'time'
   const endRound = (by) => {
     if (D.ending) return; D.ending = 1; D.on = false;
+    clearFields();
     let w = by;
     if (by === 'time') w = player.hp / player.max >= boss.hp / boss.max ? 'p1' : 'p2';
     D[w]++;
@@ -842,6 +997,7 @@
     step0(rdt);
     if (GAME.state === 'play') {
       stepPR(rdt);
+      if (D.on) stepFields(rdt);
       // 1v1 冇雜兵，絕招氣要快啲：打到對手即加，再加少少時間
       const dealt = D.lastBossHp - boss.hp; D.lastBossHp = boss.hp;
       if (live && !guest) player.musou = Math.min(100, player.musou + (Math.max(0, dealt) * .8 + rdt * 3) * ((F1() && F1().mGain) || 1));
@@ -851,7 +1007,7 @@
       if (live && !guest && !D.two && boss.alive && boss.st === 0 && !busy('p2')) {
         D.aiCd -= rdt;
         if (D.aiCd <= 0) { const d = Math.hypot(player.x - boss.x, player.z - boss.z), sp = F2().spec;
-          if ((sp === 'rocket' && d < 16) || sp === 'chips' || (sp === 'wall' && d < 11) || (sp === 'ram' && d > 5)) { cast('p2'); D.aiCd = sp === 'rocket' ? rand(16, 22) : rand(7, 10); } }
+          if ((sp === 'rocket' && d < 16) || sp === 'chips' || (sp === 'wall' && d < 11) || (sp === 'ram' && d > 5) || (FIELD[sp] && d < 12)) { cast('p2'); D.aiCd = sp === 'rocket' ? rand(16, 22) : rand(7, 10); } }
       }
     }
     if (!hud.hidden) {
@@ -870,7 +1026,7 @@
   try { TX.goal = T('目標：三局兩勝，每局 60 秒。打到對手氣就滿，撳 I／C 放絕招！', 'GOAL: win 2 of 3 rounds, 60 seconds each. Hitting fills your bar. Press I or C for your SPECIAL!'); TX.bossDown = 'K.O.!'; TX.keys = TX.keys.map(([k, v]) => [k, v.replace('龍怒', '絕招').replace(/dragon rage/i, 'Special')]); TX.keys.push(['↑ ↓ ← →', T('P2 移動（雙人同機）', 'P2 move (two players, one keyboard)')], ['1 / 2 / 3 / 0', T('P2 攻擊／突進／閃避／絕招', 'P2 attack / dash / dodge / special')]); if (TX.keysTouch) TX.keysTouch = TX.keysTouch.map(([k, v]) => [k.replace('龍怒', '絕招').replace('RAGE', 'SPECIAL'), v]); if (isTouch()) TX.goal = T('目標：三局兩勝，每局 60 秒。打到對手氣就滿，撳「絕招」掣！', 'GOAL: win 2 of 3 rounds, 60 seconds each. Hitting fills your bar. Tap SPECIAL when it is full!'); } catch (e) {}
   const bm = $('bM'); if (bm) bm.textContent = T('絕招', 'SPECIAL');
   const lbls = document.querySelectorAll('#me .lbl'); if (lbls[1]) lbls[1].textContent = T('絕招', 'SPECIAL');
-  // 揀角：用 4 個名人掣取代趙雲／關羽掣（模型暫用趙雲／關羽頂住，等 Meshy 角色到）
+  // 揀角：用名人掣取代趙雲／關羽掣
   const pick = $('pick'), s0 = $('start'), sg = $('startGY');
   if (pick && s0 && sg) {
     s0.hidden = sg.hidden = true;
@@ -890,11 +1046,10 @@
       };
       pick.appendChild(b);
     }
-    const sync = () => { for (const b of pick.querySelectorAll('.fbtn')) { b.disabled = FIGHTERS[b.dataset.f].rig === 'gy' && sg.disabled || (b.dataset.f === 'rocket' && !(window.MRIG && window.MRIG.musk)) || (NET.role && !NET.peer); b.title = b.disabled ? T('載入中…', 'Loading…') : ''; } if (sg.disabled || (NET.role && !NET.peer)) setTimeout(sync, 200); };
-    pick.addEventListener('muskloaded', sync);
-    sync();
+    pick.addEventListener('duelmeshesloaded', renderNetUI);
     // ===== 網上對戰 UI（只喺非 GitHub Pages host 或 #net=1 先顯示） =====
     initNetUI(sel, d2p, dp2);
+    renderNetUI();
   }
   document.documentElement.classList.remove('qwait');
 })();
