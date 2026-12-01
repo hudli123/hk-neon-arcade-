@@ -247,6 +247,7 @@
     else { const inv = player.inv; player.inv = 0; hurtPlayer(dmg, fx, fz, big); if (player.inv < inv) player.inv = inv; }
   };
   const chipDmg = (who, dmg, fx, fz) => {   // 細傷害：唔硬直、唔擊退；會打死先行正常 dmgTo
+    if (who === 'p2' && bossImmune()) return;
     const F = who === 'p2' ? boss : player;
     if (F.hp - dmg <= 0) return dmgTo(who, dmg, fx, fz, false);
     F.hp -= dmg; if (who === 'p2') boss.flash = Math.max(boss.flash || 0, .06);
@@ -833,7 +834,8 @@
     P2IN.atk = P2IN.dash = P2IN.dodge = P2IN.spec = 0;
   };
   const hb1 = hitBoss;
-  hitBoss = function (...a) { if ((D.two && b2inv > 0) || boss.st === PHXST) return; return hb1.apply(this, a); };   // 火鳳凰期間無敵
+  const bossImmune = () => (D.two && b2inv > 0) || boss.st === PHXST;   // 閃避／火鳳凰期間無敵
+  hitBoss = function (...a) { if (!bossImmune()) return hb1.apply(this, a); };
   // 2P 鏡頭：側面望住兩個人，距離跟兩人相隔
   let camN = null, camP = null;
   const cam2p = (rdt) => {

@@ -44,6 +44,28 @@ def check_pulse_timing(page):
     assert losses == [[55, 0], [55, 0], [55, 0]], losses
     print(f'Money Rain: five pulses at 60 fps, 30 fps, and with long steps: {losses}')
 
+def check_pulse_dodge(page):
+    result = page.evaluate('''() => {
+        GAME.start();
+        DUEL.two = true;
+        Object.assign(player, {x: 0, z: 2, st: 'idle', musou: 100});
+        Object.assign(boss, {x: 0, z: -2, cd: 5});
+        hitstop = 0;
+        IN.musou = 1;
+        GAME.step(.01);
+        for (let i = 0; i < 7; i++) GAME.step(.05);
+        const hp = boss.hp;
+        boss.cd = 0;
+        DUEL.p2in.dodge = 1;
+        GAME.step(.05);
+        const during = [boss.st, hp - boss.hp];
+        boss.vx = boss.vz = 0;
+        for (let i = 0; i < 18; i++) GAME.step(.05);
+        return [...during, hp - boss.hp];
+    }''')
+    assert result == [23, 0, 11], result
+    print('Money Rain: P2 dodge blocks non-lethal pulses; damage resumes after immunity')
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
         '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -101,6 +123,7 @@ with sync_playwright() as p:
             print(f'{fighter}: selectable, asset loaded, effect verified ({outcome})')
             if fighter == 'financier':
                 check_pulse_timing(page)
+                check_pulse_dodge(page)
         assert not errors, errors
         print('No browser console errors')
         for width, height in [(390, 844), (844, 390), (740, 360)]:
