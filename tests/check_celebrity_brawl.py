@@ -1,0 +1,76 @@
+import os
+import math
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get('BRAWL_TEST_URL', 'http://127.0.0.1:8765/zhaoyun.html')
+SHOTS = os.environ.get('BRAWL_SHOTS')
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
+        '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    ])
+    page = browser.new_page(viewport={'width': 1366, 'height': 768})
+    errors = []
+    page.on('pageerror', lambda err: errors.append(str(err)))
+    page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+    try:
+        for fighter, name in [('einstein', 'E=mc²'), ('hawking', 'Black Hole'), ('financier', 'Money Rain')]:
+            page.goto(BASE + '?duel=1&lang=en')
+            button = page.locator(f'button[data-f="{fighter}"]')
+            page.wait_for_selector('button[data-f="rocket"]')
+            assert button.count() == 1, f'{fighter}: missing from fighter picker'
+            page.locator('#dp2').select_option('rocket')
+            button.click()
+            page.wait_for_function(f'GAME.state === "play" && DUEL.f1 === "{fighter}"')
+            page.wait_for_function(f'{repr(fighter)} === "hawking" ? !!window.MPROP?.hawking : !!window.MRIG?.[{repr(fighter)}]')
+            page.evaluate('''() => {
+                DUEL.two = true;
+                player.x = 0; player.z = 1.8; player.yaw = Math.PI; player.st = 'idle'; player.musou = 100;
+                boss.x = 0; boss.z = -1.8; boss.yaw = 0; boss.st = 0; boss.cd = 3;
+            }''')
+            page.keyboard.press('i')
+            page.wait_for_function(f'document.querySelector("#banner").textContent.includes({name!r}) && DUEL.state().fields === 1')
+            outcome = page.evaluate('''() => {
+                paused = true; hitstop = 0;
+                const before = {t: boss.t, hp: boss.hp, z: boss.z};
+                for (let i = 0; i < 30; i++) GAME.step(1 / 60);
+                const effect = [boss.t - before.t, before.hp - boss.hp, boss.z - before.z];
+                return effect;
+            }''')
+            if SHOTS:
+                path = Path(SHOTS) / f'brawl-{fighter}.png'
+                page.evaluate('''() => {
+                    for (const id of ['keys', 'dround', 'banner', 'flash']) document.getElementById(id).style.display = 'none';
+                    player.yaw = 2.25;
+                    syncVisuals(0, 0);
+                    window.__camOverride = [4.8, 3, -2.9, 0, .95, .3];
+                    stepCamera(1 / 60); __render();
+                }''')
+                page.screenshot(path=path)
+                print(path)
+            if fighter == 'einstein':
+                recovery = page.evaluate('''() => {
+                    for (let i = 0; i < 240; i++) GAME.step(1 / 60);
+                    const time = boss.t; GAME.step(1 / 60); return [boss.t - time, DUEL.state().fields];
+                }''')
+                assert math.isclose(outcome[0], .25) and math.isclose(recovery[0], 1/60) and recovery[1] == 0, (outcome, recovery)
+            elif fighter == 'hawking':
+                assert outcome[1] > 0 and outcome[2] > 0, outcome
+            else:
+                assert outcome[1] > 0, outcome
+            print(f'{fighter}: selectable, asset loaded, effect verified ({outcome})')
+        assert not errors, errors
+        print('No browser console errors')
+        for width, height in [(390, 844), (844, 390), (740, 360)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            page.goto(BASE + '?duel=1&lang=en')
+            page.wait_for_selector('button[data-f="financier"]')
+            assert page.locator('#pick .fbtn').evaluate_all('''buttons => buttons.every(b => {
+                const r = b.getBoundingClientRect();
+                return r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+            })'''), f'Fighter picker clips at {width}×{height}'
+            print(f'All six roster buttons fit at {width}×{height}')
+    finally:
+        page.close()
