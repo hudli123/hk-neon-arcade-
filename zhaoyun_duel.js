@@ -48,7 +48,7 @@
     rocket: { name: T('火箭商人', 'Rocket Tycoon'), short: T('火箭', 'Rocket'), rig: 'zy', col: '#ff5a3c', hp: 400, scale: 1, spec: 'rocket', specName: T('火鳳凰降臨', 'Phoenix Rocket'), specHint: T('射火箭上天再炸落嚟', 'Rocket strike from the sky'), mGain: .5 },
     tariff: { name: T('關稅大帝', 'Tariff Emperor'), short: T('關稅', 'Tariff'), rig: 'zy', col: '#ffd24a', hp: 440, scale: 1, spec: 'wall', specName: T('關稅牆！', 'Tariff Wall!'), specHint: T('火牆封住對手 5 秒', 'Fire wall trap, 5 seconds') },
     chip:   { name: T('晶片教主', 'Chip Guru'), short: T('晶片', 'Chip'), rig: 'zy', col: '#39ff14', hp: 400, scale: 1, spec: 'chips', specName: T('晶片生成', 'Chip Storm'), specHint: T('28 塊晶片追蹤', '28 homing chips') },
-    einstein: { name: T('相對論博士', 'Dr Relativity'), short: T('相對論', 'Relativity'), rig: 'zy', col: '#95dcff', hp: 380, scale: 1, pace: 1.15, spec: 'relativity', specName: 'E=mc²', specHint: T('對手減速一半 4 秒', 'Halves opponent speed for 4 seconds') },
+    einstein: { name: T('相對論博士', 'Dr Relativity'), short: T('相對論', 'Relativity'), rig: 'zy', col: '#95dcff', hp: 380, scale: 1, pace: 1.15, spec: 'relativity', specName: 'E=mc²', specHint: T('接近光速連環衝擊', 'Near-light-speed combo') },
     hawking: { name: T('黑洞教授', 'Professor Black Hole'), short: T('黑洞', 'Black Hole'), rig: 'zy', col: '#bf9dff', hp: 420, scale: 1, spec: 'vortex', specName: T('黑洞', 'Black Hole'), specHint: T('漩渦吸住對手並扣血', 'Vortex pulls and damages opponents') },
     financier: { name: T('神秘金主', 'The Financier'), short: T('金主', 'Financier'), rig: 'zy', col: '#a6e983', hp: 430, scale: 1, spec: 'money', specName: T('銀紙雨', 'Money Rain'), specHint: T('銀紙從天而降，打中範圍內對手', 'Falling cash hits opponents in the area') },
   };
@@ -437,24 +437,150 @@
   const clearPhx = () => { if (!PHX) return; if (PHX.ring) scene.remove(PHX.ring); if (PHX.m) scene.remove(PHX.m); if (PHX.who === 'p1' && player.st === 'phoenix') player.st = 'idle'; if (PHX.who === 'p2' && boss.st === PHXST) boss.st = 0; PHX = null; };
 
   const FIELD = {
-    relativity: { life: 4, radius: 1.6, color: 0x95dcff },
-    vortex: { life: 2.4, radius: 5, color: 0xbf9dff, damage: 8 },
+    vortex: { life: 2.4, radius: 8.5, color: 0xffad63, damage: 8 },
     money: { life: 2.4, radius: 4, color: 0xa6e983, damage: 11 },
   };
   const fields = {}, fieldMeshes = {};
+  const LIGHT_DASH = { interval: .16, passes: 4, range: 22, reach: 1.6, damage: 15 };
+  const fieldImmune = (tgt) => tgt === 'p2' ? bossImmune() : player.inv > 0 || player.st === 'musou';
+  const timeWarp = document.createElement('div');
+  timeWarp.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;display:none;background:radial-gradient(ellipse at center,transparent 30%,#335dff45 70%,#9ef5ffb0 100%),linear-gradient(110deg,#87f9ff40,transparent 42%,transparent 64%,#556dff50)';
+  document.body.appendChild(timeWarp);
+  const ghostMap = ctex(96, 96, c => {
+    c.translate(9, 0);
+    c.fillStyle = '#b6f8ff';
+    c.beginPath(); c.arc(51, 22, 10, 0, TAU); c.fill();
+    c.strokeStyle = '#b6f8ff'; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.lineWidth = 13; c.beginPath(); c.moveTo(47, 36); c.lineTo(35, 57); c.stroke();
+    c.lineWidth = 7; c.beginPath();
+    c.moveTo(45, 36); c.lineTo(54, 45); c.lineTo(69, 37);
+    c.moveTo(43, 39); c.lineTo(28, 41); c.lineTo(17, 31);
+    c.moveTo(35, 56); c.lineTo(49, 69); c.lineTo(66, 65);
+    c.moveTo(35, 56); c.lineTo(24, 71); c.lineTo(9, 76); c.stroke();
+  });
+  const streakGeo = new THREE.BoxGeometry(1, 1, 1);
+  const mkLightDash = () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: i < 2 ? 0xe4ffff : 0x419eff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      g.add(new THREE.Mesh(streakGeo, mat));
+    }
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: ghostMap, color: 0x8edaff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      m.scale.set(2, 2, 1); g.add(m);
+    }
+    scene.add(g); return g;
+  };
+  const drawLightDash = (g, a) => {
+    const dx = a.x - a.sx, dz = a.z - a.sz, len = Math.hypot(dx, dz), n = len || 1;
+    for (let i = 0; i < 7; i++) {
+      const m = g.children[i], side = (i - 3) * .22, k = .48 + i * .035;
+      m.position.set(a.sx + dx * k + dz / n * side, .58 + i * .13, a.sz + dz * k - dx / n * side);
+      m.rotation.y = Math.atan2(dx, dz);
+      m.scale.set(i < 2 ? .13 : .055, i < 2 ? .12 : .045, Math.max(.01, len * (.95 - i * .065)));
+      m.material.opacity = i < 2 ? .95 : .6;
+    }
+    for (let i = 0; i < 5; i++) {
+      const m = g.children[7 + i], k = (i + 1) / 7;
+      m.position.set(a.sx + dx * k, 1.08, a.sz + dz * k);
+      m.material.opacity = Math.min(1, len / 3) * (.15 + i * .075);
+    }
+  };
+  const aimLightDash = (a, who, p) => {
+    const [x, z, yaw] = posOf(who), dx = p.x - x, dz = p.z - z, dist = Math.hypot(dx, dz);
+    const ux = dist > .01 ? dx / dist : Math.sin(yaw), uz = dist > .01 ? dz / dist : Math.cos(yaw);
+    const reach = Math.min(dist + 5.5, LIGHT_DASH.range);
+    Object.assign(a, { x, z, sx: x, sz: z, ex: clamp(x + ux * reach, -ARENA + 2, ARENA - 2), ez: clamp(z + uz * reach, -ARENA + 2, ARENA - 2), yaw: Math.atan2(ux, uz), elapsed: 0, hit: false });
+  };
+  const stepLightDash = (who, a, dt) => {
+    const tgt = other(who), p = tgt === 'p1' ? player : boss, caster = who === 'p1' ? player : boss;
+    if (!D.on || !aliveOf(who) || !aliveOf(tgt) || (who === 'p1' ? caster.st === 'hurt' || caster.st === 'frozen' : [4, 5, FRZ].includes(caster.st))) {
+      delete fields[who]; return;
+    }
+    while (dt > 1e-9 && D.on && aliveOf(tgt)) {
+      if (a.elapsed >= LIGHT_DASH.interval - 1e-9) {
+        if (++a.pass >= LIGHT_DASH.passes) { delete fields[who]; return; }
+        aimLightDash(a, who, p);
+      }
+      const step = Math.min(dt, LIGHT_DASH.interval - a.elapsed), x = a.x, z = a.z;
+      a.elapsed += step; a.t -= step; dt -= step;
+      const k = a.elapsed / LIGHT_DASH.interval;
+      a.x = lerp(a.sx, a.ex, k); a.z = lerp(a.sz, a.ez, k);
+      Object.assign(caster, { x: a.x, z: a.z, yaw: a.yaw });
+      const dx = a.x - x, dz = a.z - z, u = clamp(((p.x - x) * dx + (p.z - z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      if (!a.hit && Math.hypot(p.x - x - dx * u, p.z - z - dz * u) <= LIGHT_DASH.reach) {
+        a.hit = true;
+        if (fieldImmune(tgt)) continue;
+        chipDmg(tgt, LIGHT_DASH.damage, x, z);
+        ring(p.x, p.z, 1.4, 0x8edaff, .18); camShake = Math.max(camShake, .22);
+        SND.hit(1, false);
+      }
+    }
+  };
   const fieldRing = new THREE.TorusGeometry(1, .024, 8, 48);
   const cashGeo = new THREE.BoxGeometry(.5, .11, .28), cashBand = new THREE.BoxGeometry(.12, .115, .285);
+  const horizonRadius = 1.9, horizonHeight = 2.65, holeMotes = 80;
+  const mkBlackHole = () => {
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.SphereGeometry(horizonRadius, 32, 20), new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, toneMapped: false }));
+    core.position.y = horizonHeight; g.add(core);
+    const disk = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 12.8), new THREE.ShaderMaterial({
+      uniforms: { t: { value: 0 } },
+      vertexShader: `varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `
+        varying vec2 p;
+        uniform float t;
+        void main(){
+          float r=length(p), a=atan(p.y,p.x);
+          float edge=smoothstep(.30,.36,r)*(1.-smoothstep(.54,.99,r));
+          float s=.5+.5*sin(39.*r-6.*a+8.*t+1.3*sin(a*5.+r*17.-t*4.));
+          float fine=.5+.5*sin(143.*r+3.*a-11.*t);
+          float hot=exp(-10.*max(0.,r-.36));
+          float light=edge*(.22+.55*s+.16*fine)*(.66+.34*cos(a-.6));
+          gl_FragColor=vec4(mix(vec3(1.,.20,.018),vec3(1.,.97,.79),hot), light*(.6+.95*hot));
+        }`,
+      side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    disk.position.y = horizonHeight; g.add(disk);
+    const haloMap = ctex(256, 256, (c, w) => {
+      const r = w / 2, glow = c.createRadialGradient(r, r, 0, r, r, r);
+      glow.addColorStop(.65, '#ffe3a500'); glow.addColorStop(.71, '#fff7d8');
+      glow.addColorStop(.745, '#ff9b48b0'); glow.addColorStop(.98, '#ff470000');
+      c.fillStyle = glow; c.fillRect(0, 0, w, w);
+    });
+    const photon = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    photon.position.y = horizonHeight; photon.scale.setScalar(horizonRadius * 2 / .69); g.add(photon);
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(holeMotes * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffaa5b, size: .12, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    dust.frustumCulled = false; g.add(dust);
+    const reach = new THREE.Mesh(fieldRing, new THREE.MeshBasicMaterial({ color: 0xe78243, transparent: true, opacity: .4, depthWrite: false }));
+    reach.rotation.x = -Math.PI / 2; reach.position.y = .06; reach.scale.setScalar(FIELD.vortex.radius); g.add(reach);
+    Object.assign(g.userData, { disk, photon, dust, reach });
+    scene.add(g); return g;
+  };
+  const drawBlackHole = (g, t) => {
+    const { disk, photon, dust, reach } = g.userData;
+    disk.rotation.set(-1.04, 0, t * .34);
+    disk.material.uniforms.t.value = t;
+    photon.material.opacity = .85 + .12 * Math.sin(t * 5);
+    reach.material.opacity = .32 + .1 * Math.sin(t * 8);
+    const pos = dust.geometry.attributes.position;
+    for (let i = 0; i < holeMotes; i++) {
+      const k = 1 - (i / holeMotes + t * .6) % 1, r = horizonRadius + k * (FIELD.vortex.radius - horizonRadius), a = i * 2.4 + 3.1 * t + (1 - k) * 3.5;
+      pos.setXYZ(i, r * Math.cos(a), horizonHeight + k * (Math.sin(i * 1.7) * 1.15 - .5), r * Math.sin(a));
+    }
+    pos.needsUpdate = true;
+  };
   const mkField = (spec) => {
+    if (spec === 'vortex') return mkBlackHole();
     const g = new THREE.Group(), col = FIELD[spec].color;
     const light = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, depthWrite: false });
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(fieldRing, light);
       m.rotation.x = -Math.PI / 2; m.position.y = .08 + i * .21; g.add(m);
     }
-    if (spec === 'vortex') {
-      const core = new THREE.Mesh(new THREE.SphereGeometry(.53, 16, 12), new THREE.MeshBasicMaterial({ color: 0x190b29 }));
-      core.position.y = .61; g.add(core);
-    } else if (spec === 'money') {
+    if (spec === 'money') {
       const gold = new THREE.MeshBasicMaterial({ color: 0xe9c864 });
       for (let i = 0; i < 12; i++) {
         const box = new THREE.Group();
@@ -464,16 +590,25 @@
     scene.add(g); return g;
   };
   const drawFields = (active) => {
+    let warp = 0;
     for (const m of Object.values(fieldMeshes)) m.visible = false;
     for (const who of ['p1', 'p2']) {
       const a = active[who], spec = (who === 'p1' ? F1() : F2())?.spec, f = FIELD[spec];
-      if (!a || !f) continue;
+      if (!a) continue;
+      if (spec === 'relativity' && a.sx != null) {
+        const key = who + spec, g = fieldMeshes[key] || (fieldMeshes[key] = mkLightDash());
+        g.visible = true;
+        drawLightDash(g, a);
+        warp = Math.max(warp, Math.min(1, (LIGHT_DASH.passes * LIGHT_DASH.interval - a.t) * 16, a.t * 12));
+        continue;
+      }
+      if (!f) continue;
       const key = who + spec, g = fieldMeshes[key] || (fieldMeshes[key] = mkField(spec)), t = f.life - a.t;
       g.visible = true; g.position.set(a.x, 0, a.z);
+      if (spec === 'vortex') { drawBlackHole(g, t); continue; }
       for (let i = 0; i < 3; i++) {
         const m = g.children[i];
         m.scale.setScalar(f.radius * (1 - i * .26 + .045 * Math.sin(t * 9 - i)));
-        m.rotation.y = spec === 'vortex' ? .24 * Math.cos(t * 6 - i * 2) : 0;
       }
       if (spec === 'money') for (let i = 3; i < g.children.length; i++) {
         const m = g.children[i], angle = i * 2.4, rad = f.radius * Math.sqrt((i - 2) / 13), drop = (t * 2 + i * .137) % 1;
@@ -481,8 +616,16 @@
         m.rotation.set(t * 3 + i, t * 2 + i, .3);
       }
     }
+    timeWarp.style.display = warp > 0 ? 'block' : 'none';
+    timeWarp.style.opacity = warp * .65;
   };
   const castField = (who, spec, x, z, tx, tz) => {
+    if (spec === 'relativity') {
+      const a = fields[who] = { pass: 0, t: LIGHT_DASH.passes * LIGHT_DASH.interval };
+      aimLightDash(a, who, who === 'p1' ? boss : player);
+      SND.musou(); ring(x, z, 2.2, 0x95dcff, .32);
+      return;
+    }
     const f = FIELD[spec], d = Math.hypot(x - tx, z - tz) || 1, offset = spec === 'vortex' ? Math.min(d * .5, 2.1) : 0;
     fields[who] = { t: f.life, x: tx + (x - tx) / d * offset, z: tz + (z - tz) / d * offset, tick: 0 };
     SND.musou(); ring(tx, tz, f.radius, f.color, .55);
@@ -490,31 +633,30 @@
   const stepFields = (dt) => {
     const pulse = .4, eps = 1e-9;
     for (const [who, a] of Object.entries(fields)) {
+      const spec = (who === 'p1' ? F1() : F2()).spec;
+      if (spec === 'relativity') { stepLightDash(who, a, dt); continue; }
       const activeDt = Math.min(dt, a.t);
       a.t -= dt;
       const expired = a.t <= eps;
       if (expired) delete fields[who];
-      const spec = (who === 'p1' ? F1() : F2()).spec, f = FIELD[spec];
+      const f = FIELD[spec];
       const tgt = other(who), p = tgt === 'p1' ? player : boss;
       if (!aliveOf(tgt)) continue;
-      if (spec === 'relativity') { a.x = p.x; a.z = p.z; continue; }
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
       if (d >= f.radius) { a.tick = 0; continue; }
       if (spec === 'vortex' && d > .02) {
-        const pull = Math.min(d, 4 * activeDt) / d; p.x += dx * pull; p.z += dz * pull;
+        const pull = Math.min(d, 5.5 * activeDt) / d; p.x += dx * pull; p.z += dz * pull;
       }
       a.tick += activeDt;
       while (aliveOf(tgt) && a.tick >= pulse + (expired ? eps : -eps)) {
-        a.tick -= pulse; chipDmg(tgt, f.damage, a.x, a.z);
+        a.tick -= pulse;
+        chipDmg(tgt, f.damage, a.x, a.z);
         ring(p.x, p.z, 1.2, f.color, .23);
       }
     }
     drawFields(fields);
   };
   const clearFields = () => { delete fields.p1; delete fields.p2; drawFields(fields); };
-  const paceOf = (who) => fields[other(who)] && (who === 'p1' ? F2() : F1()).spec === 'relativity' ? .5 : 1;
-  const sp1 = stepPlayer;
-  stepPlayer = (dt) => sp1(dt * paceOf('p1'));
 
   // ---- 放絕招 ----
   D.FIGHTERS = FIGHTERS; D.state = () => ({ pr: PR.length, wall: W && W.who, wallBy: W && W.by, wallT: W && +W.t.toFixed(1), ram: RAM && RAM.who, fields: Object.keys(fields).length });
@@ -792,7 +934,6 @@
   const LIGHT = 22, DODGE = 23; let b2inv = 0;
   const sb1 = stepBoss;
   stepBoss = function (dt) {
-    dt *= paceOf('p2');
     if (!D.two || !boss.alive) return sb1(dt * (boss.st === 0 ? F2()?.pace || 1 : 1));
     const b = boss, hal = bossG.userData.hal;
     b2inv = Math.max(0, b2inv - dt);
@@ -1007,7 +1148,7 @@
       if (live && !guest && !D.two && boss.alive && boss.st === 0 && !busy('p2')) {
         D.aiCd -= rdt;
         if (D.aiCd <= 0) { const d = Math.hypot(player.x - boss.x, player.z - boss.z), sp = F2().spec;
-          if ((sp === 'rocket' && d < 16) || sp === 'chips' || (sp === 'wall' && d < 11) || (sp === 'ram' && d > 5) || (FIELD[sp] && d < 12)) { cast('p2'); D.aiCd = sp === 'rocket' ? rand(16, 22) : rand(7, 10); } }
+          if ((sp === 'rocket' && d < 16) || sp === 'chips' || (sp === 'wall' && d < 11) || (sp === 'ram' && d > 5) || (sp === 'relativity' && d < LIGHT_DASH.range) || (FIELD[sp] && d < 12)) { cast('p2'); D.aiCd = sp === 'rocket' ? rand(16, 22) : rand(7, 10); } }
       }
     }
     if (!hud.hidden) {

@@ -1,5 +1,4 @@
 import os
-import math
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -89,10 +88,29 @@ def check_p1_pulse_dodge(page):
     assert result == [1, 'dodge', True, 0, 0, 11], result
     print('Money Rain: P1 dodge blocks non-lethal pulses; damage resumes after immunity')
 
+def check_homepage_card(browser):
+    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    try:
+        page.goto(BASE.rsplit('/', 1)[0] + '/index.html')
+        tile = page.locator('.card[data-slug="celebrity-brawl"]')
+        assert tile.get_by_role('heading', name='名人亂鬥 CELEBRITY BRAWL').is_visible()
+        assert tile.locator('img').evaluate('(img) => img.complete && img.naturalWidth > 0')
+        assert page.locator('.card[data-slug="zhaoyun"]').get_attribute('href') == 'zhaoyun.html'
+        if SHOTS:
+            tile.evaluate('(tile) => tile.scrollIntoView({block: "center"})')
+            page.screenshot(path=Path(SHOTS) / 'main-homepage-390x844.png')
+        tile.click()
+        page.wait_for_selector('button[data-f="einstein"]')
+        assert page.locator('#pick .fbtn').count() == 6
+        print('Homepage: Celebrity Brawl card opens the six-fighter picker; Dragon Spear link is unchanged')
+    finally:
+        page.close()
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
         '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     ])
+    check_homepage_card(browser)
     page = browser.new_page(viewport={'width': 1366, 'height': 768})
     errors = []
     page.on('pageerror', lambda err: errors.append(str(err)))
@@ -109,17 +127,21 @@ with sync_playwright() as p:
             page.wait_for_function(f'GAME.state === "play" && DUEL.f1 === "{fighter}"')
             page.wait_for_function(f'{repr(fighter)} === "hawking" ? !!window.MPROP?.hawking : !!window.MRIG?.[{repr(fighter)}]')
             page.evaluate('''() => {
+                paused = true;
+                hitstop = 0;
                 DUEL.two = true;
                 player.x = 0; player.z = 1.8; player.yaw = Math.PI; player.st = 'idle'; player.musou = 100;
                 boss.x = 0; boss.z = -1.8; boss.yaw = 0; boss.st = 0; boss.cd = 3;
+                if (DUEL.f1 === 'hawking') boss.z = -7;
             }''')
             page.keyboard.press('i')
+            page.evaluate('() => GAME.step(.01)')
             page.wait_for_function(f'document.querySelector("#banner").textContent.includes({name!r}) && DUEL.state().fields === 1')
             outcome = page.evaluate('''() => {
                 paused = true; hitstop = 0;
-                const before = {t: boss.t, hp: boss.hp, z: boss.z};
-                for (let i = 0; i < 30; i++) GAME.step(1 / 60);
-                const effect = [boss.t - before.t, before.hp - boss.hp, boss.z - before.z];
+                const before = {hp: boss.hp, z: boss.z, pz: player.z};
+                for (let i = 0; i < (DUEL.f1 === 'einstein' ? 9 : 30); i++) GAME.step(1 / 60);
+                const effect = [player.z - before.pz, before.hp - boss.hp, boss.z - before.z];
                 return effect;
             }''')
             if SHOTS:
@@ -135,10 +157,11 @@ with sync_playwright() as p:
                 print(path)
             if fighter == 'einstein':
                 recovery = page.evaluate('''() => {
-                    for (let i = 0; i < 240; i++) GAME.step(1 / 60);
-                    const time = boss.t; GAME.step(1 / 60); return [boss.t - time, DUEL.state().fields];
+                    const hp = boss.hp;
+                    for (let i = 0; i < 40; i++) GAME.step(1 / 60);
+                    return [hp - boss.hp, DUEL.state().fields];
                 }''')
-                assert math.isclose(outcome[0], .25) and math.isclose(recovery[0], 1/60) and recovery[1] == 0, (outcome, recovery)
+                assert outcome[0] < -5 and outcome[1] == 15 and recovery == [45, 0], (outcome, recovery)
             elif fighter == 'hawking':
                 assert outcome[1] > 0 and outcome[2] > 0, outcome
             else:
