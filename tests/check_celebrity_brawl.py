@@ -25,6 +25,25 @@ def check_early_hawking(page):
         'Late Zhang He load must not cover the hover-chair')
     print('Hawking P2 starts before Zhang He loads and keeps the hover-chair after load')
 
+def check_pulse_timing(page):
+    losses = page.evaluate('''() => {
+        const run = steps => {
+            GAME.start();
+            DUEL.two = true;
+            Object.assign(player, {x: 0, z: 2, st: 'idle', musou: 100});
+            Object.assign(boss, {x: 0, z: -2, cd: 5});
+            hitstop = 0;
+            IN.musou = 1;
+            GAME.step(.01);
+            const hp = boss.hp;
+            for (const dt of steps) GAME.step(dt);
+            return [hp - boss.hp, DUEL.state().fields];
+        };
+        return [run(Array(150).fill(1 / 60)), run(Array(75).fill(1 / 30)), run([1.25, 1.25])];
+    }''')
+    assert losses == [[55, 0], [55, 0], [55, 0]], losses
+    print(f'Money Rain: five pulses at 60 fps, 30 fps, and with long steps: {losses}')
+
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('BRAWL_CHROME'), args=[
         '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -80,6 +99,8 @@ with sync_playwright() as p:
             else:
                 assert outcome[1] > 0, outcome
             print(f'{fighter}: selectable, asset loaded, effect verified ({outcome})')
+            if fighter == 'financier':
+                check_pulse_timing(page)
         assert not errors, errors
         print('No browser console errors')
         for width, height in [(390, 844), (844, 390), (740, 360)]:

@@ -487,9 +487,12 @@
     SND.musou(); ring(tx, tz, f.radius, f.color, .55);
   };
   const stepFields = (dt) => {
+    const pulse = .4, eps = 1e-9;
     for (const [who, a] of Object.entries(fields)) {
+      const activeDt = Math.min(dt, a.t);
       a.t -= dt;
-      if (a.t <= 0) { delete fields[who]; continue; }
+      const expired = a.t <= eps;
+      if (expired) delete fields[who];
       const spec = (who === 'p1' ? F1() : F2()).spec, f = FIELD[spec];
       const tgt = other(who), p = tgt === 'p1' ? player : boss;
       if (!aliveOf(tgt)) continue;
@@ -497,11 +500,11 @@
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
       if (d >= f.radius) { a.tick = 0; continue; }
       if (spec === 'vortex' && d > .02) {
-        const pull = Math.min(d, 4 * dt) / d; p.x += dx * pull; p.z += dz * pull;
+        const pull = Math.min(d, 4 * activeDt) / d; p.x += dx * pull; p.z += dz * pull;
       }
-      a.tick += dt;
-      if (a.tick >= .4) {
-        a.tick -= .4; chipDmg(tgt, f.damage, a.x, a.z);
+      a.tick += activeDt;
+      while (aliveOf(tgt) && a.tick >= pulse + (expired ? eps : -eps)) {
+        a.tick -= pulse; chipDmg(tgt, f.damage, a.x, a.z);
         ring(p.x, p.z, 1.2, f.color, .23);
       }
     }
