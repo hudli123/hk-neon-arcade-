@@ -572,6 +572,34 @@
     pos.needsUpdate = true;
   };
   const TEMPLE = { windup: .82, interval: .38, pulses: 5, coins: 44 };
+  const templeBounds = new THREE.Box3(new THREE.Vector3(-6.5, 0, -4.4), new THREE.Vector3(6.5, 7.32, 4.4));
+  const templeOverlaps = (bx, bz, yaw, x, z) => {
+    const dx = x - bx, dz = z - bz, c = Math.cos(yaw), s = Math.sin(yaw);
+    return Math.abs(c * dx - s * dz) < 7.25 && Math.abs(s * dx + c * dz) < 5.15;
+  };
+  const templeEye = new THREE.Vector3(), templeTarget = new THREE.Vector3(), templeHit = new THREE.Vector3(), templeRay = new THREE.Ray();
+  const templeBlocks = (building, eye, fighter, bx, bz) => {
+    if (templeOverlaps(bx, bz, building.rotation.y, fighter.x, fighter.z)) return true;
+    building.worldToLocal(templeEye.copy(eye));
+    for (const y of [.25, 1.2, 2.2]) {
+      building.worldToLocal(templeTarget.set(fighter.x, fighter.y + y, fighter.z));
+      templeRay.origin.copy(templeEye);
+      templeRay.direction.subVectors(templeTarget, templeEye).normalize();
+      if (templeBounds.containsPoint(templeEye) ||
+          (templeRay.intersectBox(templeBounds, templeHit) && templeEye.distanceToSquared(templeHit) < templeEye.distanceToSquared(templeTarget))) return true;
+    }
+    return false;
+  };
+  const beforeTempleRender = scene.onBeforeRender;
+  scene.onBeforeRender = function (renderer, drawnScene, view, ...args) {
+    beforeTempleRender.call(this, renderer, drawnScene, view, ...args);
+    for (const who of ['p1', 'p2']) {
+      const g = fieldMeshes[who + 'temple'];
+      if (!g?.visible) continue;
+      const { building } = g.userData, bx = g.position.x + building.position.x, bz = g.position.z + building.position.z;
+      building.visible = ![player, boss].some(f => templeBlocks(building, view.position, f, bx, bz));
+    }
+  };
   const mkTemple = () => {
     const g = new THREE.Group(), building = new THREE.Group();
     const gold = new THREE.MeshStandardMaterial({ color: 0xf2a92a, metalness: .44, roughness: .31, emissive: 0x6f3105, emissiveIntensity: .24 });
@@ -662,7 +690,14 @@
       const ux = Math.sin(yaw), uz = Math.cos(yaw);
       const mx = ARENA - Math.abs(uz) * 6.5 - Math.abs(ux) * 4.4;
       const mz = ARENA - Math.abs(ux) * 6.5 - Math.abs(uz) * 4.4;
-      Object.assign(fields[who], { bx: clamp(x - ux * 7.1, -mx, mx), bz: clamp(z - uz * 7.1, -mz, mz), yaw });
+      let bx, bz;
+      for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const a = yaw + turn * Math.PI / 4;
+        bx = clamp(x - Math.sin(a) * 7.1, -mx, mx);
+        bz = clamp(z - Math.cos(a) * 7.1, -mz, mz);
+        if (!templeOverlaps(bx, bz, yaw, x, z) && !templeOverlaps(bx, bz, yaw, tx, tz)) break;
+      }
+      Object.assign(fields[who], { bx, bz, yaw });
     }
     SND.musou(); ring(tx, tz, f.radius, f.color, .55);
   };
