@@ -112,6 +112,43 @@ def check_cpu_temple(page):
     assert result == [1, 55], result
     print(f'Golden Temple: CPU cast and damage verified: {result}')
 
+def check_temple_visibility(page):
+    page.goto(BASE + '?duel=1&lang=en')
+    page.wait_for_selector('button[data-f="financier"]')
+    page.locator('#dp2').select_option('rocket')
+    page.locator('button[data-f="financier"]').click()
+    result = page.evaluate('''() => {
+        paused = true; hitstop = 0; DUEL.two = true;
+        Object.assign(player, {x: 13, z: 0, st: 'idle', inv: 0, musou: 100});
+        Object.assign(boss, {x: 11.1, z: 0, cd: 12, st: 0});
+        const hp = boss.hp;
+        IN.musou = 1; GAME.step(1 / 60);
+        for (let i = 0; i < 100 && !DUEL.state().fields; i++) GAME.step(1 / 60);
+        for (let i = 0; i < 60; i++) GAME.step(1 / 60);
+        const g = scene.children.find(o => o.visible && o.userData.building);
+        if (!g) return null;
+        const {building, coins} = g.userData;
+        const bx = g.position.x + building.position.x, bz = g.position.z + building.position.z;
+        const clear = [player, boss].every(f => {
+            const local = building.worldToLocal(new THREE.Vector3(f.x, f.y, f.z));
+            return Math.abs(local.x) > 6.5 || Math.abs(local.z) > 4.4;
+        });
+        const renderFrom = (x, z) => {
+            camera.position.set(x, 1.8, z);
+            camera.lookAt(player.x, 1.2, player.z);
+            __render();
+            return building.visible;
+        };
+        const dx = player.x - bx, dz = player.z - bz;
+        const fromFighters = renderFrom(player.x + dx, player.z + dz);
+        const fromTemple = renderFrom(bx - dx, bz - dz);
+        Object.assign(player, {x: bx, z: bz});
+        const overlapping = renderFrom(bx + 16, bz);
+        return [clear, fromFighters, fromTemple, overlapping, coins.visible, hp - boss.hp];
+    }''')
+    assert result == [True, True, False, False, True, 11], result
+    print('Golden Temple: inward edge cast clears both fighters; the building hides on camera or fighter overlap, not the attack')
+
 def check_homepage_card(browser):
     page = browser.new_page(viewport={'width': 390, 'height': 844})
     try:
@@ -200,6 +237,7 @@ with sync_playwright() as p:
                 check_pulse_dodge(page)
                 check_p1_pulse_dodge(page)
         check_cpu_temple(page)
+        check_temple_visibility(page)
         assert not errors, errors
         print('No browser console errors')
         for width, height in [(390, 844), (844, 390), (740, 360)]:
