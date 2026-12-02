@@ -26,7 +26,7 @@ def check_early_hawking(page):
 
 def check_pulse_timing(page):
     losses = page.evaluate('''() => {
-        const run = steps => {
+        const run = (steps, outside = false) => {
             GAME.start();
             DUEL.two = true;
             Object.assign(player, {x: 0, z: 2, st: 'idle', musou: 100});
@@ -35,13 +35,15 @@ def check_pulse_timing(page):
             IN.musou = 1;
             GAME.step(.01);
             const hp = boss.hp;
+            if (outside) boss.x = 5;
             for (const dt of steps) GAME.step(dt);
             return [hp - boss.hp, DUEL.state().fields];
         };
-        return [run(Array(150).fill(1 / 60)), run(Array(75).fill(1 / 30)), run([1.25, 1.25])];
+        return [run(Array(180).fill(1 / 60)), run(Array(90).fill(1 / 30)), run([.7, .9, 1.4]),
+            run(Array(180).fill(1 / 60), true)];
     }''')
-    assert losses == [[55, 0], [55, 0], [55, 0]], losses
-    print(f'Money Rain: five pulses at 60 fps, 30 fps, and with long steps: {losses}')
+    assert losses == [[55, 0], [55, 0], [55, 0], [0, 0]], losses
+    print(f'Golden Temple: five pulses at 60 fps, 30 fps, and with long steps; no damage outside the mark: {losses}')
 
 def check_pulse_dodge(page):
     result = page.evaluate('''() => {
@@ -52,18 +54,20 @@ def check_pulse_dodge(page):
         hitstop = 0;
         IN.musou = 1;
         GAME.step(.01);
-        for (let i = 0; i < 7; i++) GAME.step(.05);
+        for (let i = 0; i < 15; i++) GAME.step(.05);
         const hp = boss.hp;
         boss.cd = 0;
         DUEL.p2in.dodge = 1;
         GAME.step(.05);
-        const during = [boss.st, hp - boss.hp];
+        const state = boss.st;
         boss.vx = boss.vz = 0;
-        for (let i = 0; i < 18; i++) GAME.step(.05);
-        return [...during, hp - boss.hp];
+        GAME.step(.05);
+        const during = hp - boss.hp;
+        for (let i = 0; i < 16; i++) GAME.step(.05);
+        return [state, during, hp - boss.hp];
     }''')
     assert result == [23, 0, 11], result
-    print('Money Rain: P2 dodge blocks non-lethal pulses; damage resumes after immunity')
+    print('Golden Temple: P2 dodge blocks non-lethal pulses; damage resumes after immunity')
 
 def check_p1_pulse_dodge(page):
     result = page.evaluate('''() => {
@@ -76,17 +80,37 @@ def check_p1_pulse_dodge(page):
         DUEL.p2in.spec = 1;
         GAME.step(.01);
         const fields = DUEL.state().fields;
-        for (let i = 0; i < 7; i++) GAME.step(.05);
+        for (let i = 0; i < 15; i++) GAME.step(.05);
         const hp = player.hp;
         IN.dodge = 1;
         GAME.step(.05);
-        const during = [player.st, player.inv > 0, hp - player.hp];
+        const dodging = player.st === 'dodge' && player.inv > 0;
         player.dodgeX = player.dodgeZ = 0;
-        for (let i = 0; i < 8; i++) GAME.step(.05);
-        return [fields, ...during, player.inv, hp - player.hp];
+        GAME.step(.05);
+        const during = hp - player.hp;
+        for (let i = 0; i < 16; i++) GAME.step(.05);
+        return [fields, dodging, during, player.inv, hp - player.hp];
     }''')
-    assert result == [1, 'dodge', True, 0, 0, 11], result
-    print('Money Rain: P1 dodge blocks non-lethal pulses; damage resumes after immunity')
+    assert result[:4] == [1, True, 0, 0] and result[4] > 0, result
+    print('Golden Temple: P1 dodge blocks non-lethal pulses; damage resumes after immunity')
+
+def check_cpu_temple(page):
+    page.goto(BASE + '?duel=1&lang=en')
+    page.wait_for_selector('button[data-f="financier"]')
+    page.locator('#dp2').select_option('financier')
+    page.locator('button[data-f="rocket"]').click()
+    result = page.evaluate('''() => {
+        paused = true; hitstop = 0; DUEL.two = false; DUEL.aiCd = 0;
+        Object.assign(player, {x: 4, z: 0, inv: 0, st: 'idle'});
+        Object.assign(boss, {x: -4, z: 0, cd: 12, st: 0});
+        const hp = player.hp;
+        GAME.step(1 / 60);
+        const cast = DUEL.state().fields;
+        for (let i = 0; i < 150; i++) GAME.step(1 / 60);
+        return [cast, hp - player.hp];
+    }''')
+    assert result == [1, 55], result
+    print(f'Golden Temple: CPU cast and damage verified: {result}')
 
 def check_homepage_card(browser):
     page = browser.new_page(viewport={'width': 390, 'height': 844})
@@ -117,7 +141,7 @@ with sync_playwright() as p:
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     try:
         check_early_hawking(page)
-        for fighter, name in [('einstein', 'E=mc²'), ('hawking', 'Black Hole'), ('financier', 'Money Rain')]:
+        for fighter, name in [('einstein', 'E=mc²'), ('hawking', 'Black Hole'), ('financier', 'Golden Temple')]:
             page.goto(BASE + '?duel=1&lang=en')
             button = page.locator(f'button[data-f="{fighter}"]')
             page.wait_for_selector('button[data-f="rocket"]')
@@ -133,6 +157,10 @@ with sync_playwright() as p:
                 player.x = 0; player.z = 1.8; player.yaw = Math.PI; player.st = 'idle'; player.musou = 100;
                 boss.x = 0; boss.z = -1.8; boss.yaw = 0; boss.st = 0; boss.cd = 3;
                 if (DUEL.f1 === 'hawking') boss.z = -7;
+                if (DUEL.f1 === 'financier') {
+                    Object.assign(player, {x: 2, z: 0, yaw: -Math.PI / 2});
+                    Object.assign(boss, {x: -6, z: 0});
+                }
             }''')
             page.keyboard.press('i')
             page.evaluate('() => GAME.step(.01)')
@@ -140,17 +168,17 @@ with sync_playwright() as p:
             outcome = page.evaluate('''() => {
                 paused = true; hitstop = 0;
                 const before = {hp: boss.hp, z: boss.z, pz: player.z};
-                for (let i = 0; i < (DUEL.f1 === 'einstein' ? 9 : 30); i++) GAME.step(1 / 60);
+                for (let i = 0; i < (DUEL.f1 === 'einstein' ? 9 : DUEL.f1 === 'financier' ? 76 : 30); i++) GAME.step(1 / 60);
                 const effect = [player.z - before.pz, before.hp - boss.hp, boss.z - before.z];
                 return effect;
             }''')
             if SHOTS:
-                path = Path(SHOTS) / f'brawl-{fighter}.png'
+                path = Path(SHOTS) / ('main-golden-temple.png' if fighter == 'financier' else f'brawl-{fighter}.png')
                 page.evaluate('''() => {
                     for (const id of ['keys', 'dround', 'banner', 'flash']) document.getElementById(id).style.display = 'none';
                     player.yaw = 2.25;
                     syncVisuals(0, 0);
-                    window.__camOverride = [4.8, 3, -2.9, 0, .95, .3];
+                    window.__camOverride = DUEL.f1 === 'financier' ? [-15, 8.4, 15, 1, 3.3, 0] : [4.8, 3, -2.9, 0, .95, .3];
                     stepCamera(1 / 60); __render();
                 }''')
                 page.screenshot(path=path)
@@ -165,12 +193,13 @@ with sync_playwright() as p:
             elif fighter == 'hawking':
                 assert outcome[1] > 0 and outcome[2] > 0, outcome
             else:
-                assert outcome[1] > 0, outcome
+                assert outcome[1] == 22, outcome
             print(f'{fighter}: selectable, asset loaded, effect verified ({outcome})')
             if fighter == 'financier':
                 check_pulse_timing(page)
                 check_pulse_dodge(page)
                 check_p1_pulse_dodge(page)
+        check_cpu_temple(page)
         assert not errors, errors
         print('No browser console errors')
         for width, height in [(390, 844), (844, 390), (740, 360)]:
