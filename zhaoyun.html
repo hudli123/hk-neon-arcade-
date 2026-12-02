@@ -2430,7 +2430,7 @@ window.ZY_ASSETS.then(() => { $('loading').hidden = true; $('pick').hidden = fal
   const q = P.get('quiz');
   if (!P.has('pack') && !P.has('bday') && !P.has('duel') && (!q || !/^[a-z0-9_-]+$/.test(q))) return;
   document.documentElement.classList.add('qwait');
-  if (P.has('duel')) { MODE = 'duel'; add('zhaoyun_duel.js', ready, 'brawl9'); return; }
+  if (P.has('duel')) { MODE = 'duel'; add('zhaoyun_duel.js', ready, 'brawl10'); return; }
   if (P.has('pack')) { MODE = 'pack'; add('zhaoyun_pack.js', quiz); return; }
   if (P.has('bday')) { MODE = 'bday'; add('zhaoyun_bday.js', quiz); return; }
   MODE = 'quiz';

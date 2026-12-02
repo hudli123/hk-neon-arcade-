@@ -50,7 +50,7 @@
     chip:   { name: T('晶片教主', 'Chip Guru'), short: T('晶片', 'Chip'), rig: 'zy', col: '#39ff14', hp: 400, scale: 1, spec: 'chips', specName: T('晶片生成', 'Chip Storm'), specHint: T('28 塊晶片追蹤', '28 homing chips') },
     einstein: { name: T('相對論博士', 'Dr Relativity'), short: T('相對論', 'Relativity'), rig: 'zy', col: '#95dcff', hp: 380, scale: 1, pace: 1.15, spec: 'relativity', specName: 'E=mc²', specHint: T('接近光速連環衝擊', 'Near-light-speed combo') },
     hawking: { name: T('黑洞教授', 'Professor Black Hole'), short: T('黑洞', 'Black Hole'), rig: 'zy', col: '#bf9dff', hp: 420, scale: 1, spec: 'vortex', specName: T('黑洞', 'Black Hole'), specHint: T('漩渦吸住對手並扣血', 'Vortex pulls and damages opponents') },
-    financier: { name: T('神秘金主', 'The Financier'), short: T('金主', 'Financier'), rig: 'zy', col: '#a6e983', hp: 430, scale: 1, spec: 'money', specName: T('銀紙雨', 'Money Rain'), specHint: T('銀紙從天而降，打中範圍內對手', 'Falling cash hits opponents in the area') },
+    financier: { name: T('神秘金主', 'The Financier'), short: T('金主', 'Financier'), rig: 'zy', col: '#a6e983', hp: 430, scale: 1, spec: 'temple', specName: T('黃金神殿', 'Golden Temple'), specHint: T('黃金神殿升起，金幣轟擊標記範圍', 'A golden temple rises and showers the marked area with coins') },
   };
   const HEADLINE = {
     rocket: (w) => T(`【突發】火箭商人嘅火箭落返自己頭上；${w}：「唔關我事」`, `BREAKING: Rocket Tycoon's rocket lands on his own head. ${w}: "Not my problem."`),
@@ -438,7 +438,7 @@
 
   const FIELD = {
     vortex: { life: 2.4, radius: 8.5, color: 0xffad63, damage: 8 },
-    money: { life: 2.4, radius: 4, color: 0xa6e983, damage: 11 },
+    temple: { life: 2.85, radius: 4.2, color: 0xffcb56, damage: 11 },
   };
   const fields = {}, fieldMeshes = {};
   const LIGHT_DASH = { interval: .16, passes: 4, range: 22, reach: 1.6, damage: 15 };
@@ -518,7 +518,6 @@
     }
   };
   const fieldRing = new THREE.TorusGeometry(1, .024, 8, 48);
-  const cashGeo = new THREE.BoxGeometry(.5, .11, .28), cashBand = new THREE.BoxGeometry(.12, .115, .285);
   const horizonRadius = 1.9, horizonHeight = 2.65, holeMotes = 80;
   const mkBlackHole = () => {
     const g = new THREE.Group();
@@ -572,22 +571,60 @@
     }
     pos.needsUpdate = true;
   };
-  const mkField = (spec) => {
-    if (spec === 'vortex') return mkBlackHole();
-    const g = new THREE.Group(), col = FIELD[spec].color;
-    const light = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .8, depthWrite: false });
-    for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(fieldRing, light);
-      m.rotation.x = -Math.PI / 2; m.position.y = .08 + i * .21; g.add(m);
+  const TEMPLE = { windup: .82, interval: .38, pulses: 5, coins: 44 };
+  const mkTemple = () => {
+    const g = new THREE.Group(), building = new THREE.Group();
+    const gold = new THREE.MeshStandardMaterial({ color: 0xf2a92a, metalness: .44, roughness: .31, emissive: 0x6f3105, emissiveIntensity: .24 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffcf63, metalness: .38, roughness: .35, emissive: 0x814005, emissiveIntensity: .28 });
+    const stone = new THREE.BoxGeometry(1, 1, 1);
+    const block = (x, y, z, w, h, d, mat = gold) => {
+      const m = new THREE.Mesh(stone, mat); m.position.set(x, y, z); m.scale.set(w, h, d); building.add(m);
+    };
+    block(0, .22, 0, 13, .44, 8.8);
+    block(0, .63, 0, 12.2, .38, 8.2);
+    block(0, 1, 0, 11.4, .36, 7.6);
+    block(0, 2.96, -1.7, 8.8, 3.56, 3.2);
+    const column = new THREE.CylinderGeometry(.29, .43, 3.55, 12);
+    for (const z of [-2.9, 2.9]) for (const x of [-4.9, -2.95, -.98, .98, 2.95, 4.9]) {
+      const m = new THREE.Mesh(column, trim); m.position.set(x, 3.03, z); building.add(m);
+      block(x, 1.32, z, .98, .28, .98, trim);
+      block(x, 4.78, z, .91, .31, .91, trim);
     }
-    if (spec === 'money') {
-      const gold = new THREE.MeshBasicMaterial({ color: 0xe9c864 });
-      for (let i = 0; i < 12; i++) {
-        const box = new THREE.Group();
-        box.add(new THREE.Mesh(cashGeo, light), new THREE.Mesh(cashBand, gold)); g.add(box);
-      }
-    }
+    block(0, 5.08, 0, 11.5, .56, 7.5, trim);
+    const profile = new THREE.Shape();
+    profile.moveTo(-6, 0); profile.lineTo(0, 1.95); profile.lineTo(6, 0); profile.closePath();
+    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, { depth: 7.8, bevelEnabled: false }), gold);
+    roof.position.set(0, 5.37, -3.9); building.add(roof);
+    const portal = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 2.9), new THREE.MeshBasicMaterial({ color: 0xffd461, side: THREE.DoubleSide }));
+    portal.position.set(0, 2.63, -.085); building.add(portal);
+    const mark = new THREE.Mesh(fieldRing, new THREE.MeshBasicMaterial({ color: 0xffcd53, transparent: true, depthWrite: false }));
+    mark.rotation.x = -Math.PI / 2; mark.position.y = .07; mark.scale.setScalar(FIELD.temple.radius);
+    const coins = new THREE.InstancedMesh(new THREE.CylinderGeometry(.23, .23, .075, 10), new THREE.MeshBasicMaterial({ color: 0xffcf47 }), TEMPLE.coins);
+    coins.frustumCulled = false; coins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let i = 0; i < TEMPLE.coins; i++) coins.setColorAt(i, new THREE.Color(i % 4 === 0 ? 0xfff3ba : i % 3 === 0 ? 0xf9a320 : 0xffd456));
+    g.add(building, mark, coins);
+    Object.assign(g.userData, { building, mark, coins, portal, coinPose: new THREE.Object3D() });
     scene.add(g); return g;
+  };
+  const drawTemple = (g, a, t) => {
+    const { building, mark, coins, portal, coinPose } = g.userData;
+    const rise = clamp(t / TEMPLE.windup, 0, 1), sink = clamp((FIELD.temple.life - t) / .32, 0, 1);
+    const attackT = t - TEMPLE.windup + .34;
+    const attack = attackT >= 0 && attackT <= TEMPLE.interval * TEMPLE.pulses + .22;
+    building.position.set(a.bx - a.x, -7.6 * (1 - (1 - (1 - rise) ** 2) * sink), a.bz - a.z);
+    building.rotation.y = a.yaw;
+    portal.material.color.setHex(attack ? 0xffefb2 : 0xffb73b);
+    mark.material.opacity = .48 + .25 * Math.sin(t * 16);
+    coins.visible = attack;
+    if (!attack) return;
+    for (let i = 0; i < TEMPLE.coins; i++) {
+      const k = (attackT * 1.8 + i * .173) % 1, angle = i * 2.39996, r = FIELD.temple.radius * .92 * Math.sqrt((i + 1) / TEMPLE.coins);
+      const sx = building.position.x + Math.sin(a.yaw) * 3.8, sz = building.position.z + Math.cos(a.yaw) * 3.8;
+      coinPose.position.set(lerp(sx, Math.cos(angle) * r, k), lerp(building.position.y + 4.4, .12, k) + Math.sin(k * Math.PI) * 4.8, lerp(sz, Math.sin(angle) * r, k));
+      coinPose.rotation.set(t * 8 + i, angle, t * 4 + i);
+      coinPose.updateMatrix(); coins.setMatrixAt(i, coinPose.matrix);
+    }
+    coins.instanceMatrix.needsUpdate = true;
   };
   const drawFields = (active) => {
     let warp = 0;
@@ -602,19 +639,11 @@
         warp = Math.max(warp, Math.min(1, (LIGHT_DASH.passes * LIGHT_DASH.interval - a.t) * 16, a.t * 12));
         continue;
       }
-      if (!f) continue;
-      const key = who + spec, g = fieldMeshes[key] || (fieldMeshes[key] = mkField(spec)), t = f.life - a.t;
+      if (!f || (spec === 'temple' && a.bx == null)) continue;
+      const key = who + spec, g = fieldMeshes[key] || (fieldMeshes[key] = spec === 'vortex' ? mkBlackHole() : mkTemple()), t = f.life - a.t;
       g.visible = true; g.position.set(a.x, 0, a.z);
-      if (spec === 'vortex') { drawBlackHole(g, t); continue; }
-      for (let i = 0; i < 3; i++) {
-        const m = g.children[i];
-        m.scale.setScalar(f.radius * (1 - i * .26 + .045 * Math.sin(t * 9 - i)));
-      }
-      if (spec === 'money') for (let i = 3; i < g.children.length; i++) {
-        const m = g.children[i], angle = i * 2.4, rad = f.radius * Math.sqrt((i - 2) / 13), drop = (t * 2 + i * .137) % 1;
-        m.position.set(Math.cos(angle) * rad, .13 + (1 - drop) * 6, Math.sin(angle) * rad);
-        m.rotation.set(t * 3 + i, t * 2 + i, .3);
-      }
+      if (spec === 'vortex') drawBlackHole(g, t);
+      else drawTemple(g, a, t);
     }
     timeWarp.style.display = warp > 0 ? 'block' : 'none';
     timeWarp.style.opacity = warp * .65;
@@ -628,6 +657,13 @@
     }
     const f = FIELD[spec], d = Math.hypot(x - tx, z - tz) || 1, offset = spec === 'vortex' ? Math.min(d * .5, 2.1) : 0;
     fields[who] = { t: f.life, x: tx + (x - tx) / d * offset, z: tz + (z - tz) / d * offset, tick: 0 };
+    if (spec === 'temple') {
+      const yaw = Math.hypot(tx - x, tz - z) > .01 ? Math.atan2(tx - x, tz - z) : posOf(who)[2];
+      const ux = Math.sin(yaw), uz = Math.cos(yaw);
+      const mx = ARENA - Math.abs(uz) * 6.5 - Math.abs(ux) * 4.4;
+      const mz = ARENA - Math.abs(ux) * 6.5 - Math.abs(uz) * 4.4;
+      Object.assign(fields[who], { bx: clamp(x - ux * 7.1, -mx, mx), bz: clamp(z - uz * 7.1, -mz, mz), yaw });
+    }
     SND.musou(); ring(tx, tz, f.radius, f.color, .55);
   };
   const stepFields = (dt) => {
@@ -643,6 +679,18 @@
       const tgt = other(who), p = tgt === 'p1' ? player : boss;
       if (!aliveOf(tgt)) continue;
       const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
+      if (spec === 'temple') {
+        const elapsed = f.life - a.t;
+        while (D.on && aliveOf(tgt) && a.tick < TEMPLE.pulses && elapsed + eps >= TEMPLE.windup + a.tick * TEMPLE.interval) {
+          a.tick++;
+          ring(a.x, a.z, f.radius, f.color, .29);
+          if (d >= f.radius || fieldImmune(tgt)) continue;
+          chipDmg(tgt, f.damage, a.x, a.z);
+          camShake = Math.max(camShake, .17);
+          SND.hit(1, false);
+        }
+        continue;
+      }
       if (d >= f.radius) { a.tick = 0; continue; }
       if (spec === 'vortex' && d > .02) {
         const pull = Math.min(d, 5.5 * activeDt) / d; p.x += dx * pull; p.z += dz * pull;
@@ -673,7 +721,7 @@
         shoot({ kind: 'chip', who, m: mkChip(), x: x + Math.sin(b) * 1.4, y: y0, y0, z: z + Math.cos(b) * 1.4, a: b, sp: rand(14, 18), turn: 3.8, life: 3, dmg: 3, r: 1.2, big: false, delay: .1 + k * .07 }); } break;
       case 'wall': castWall(who); break;
       case 'ram': castRam(who); break;
-      case 'relativity': case 'vortex': case 'money': castField(who, F.spec, x, z, tx, tz); break;
+      case 'relativity': case 'vortex': case 'temple': castField(who, F.spec, x, z, tx, tz); break;
     }
   };
   D.cast = cast;
