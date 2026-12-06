@@ -5579,6 +5579,7 @@ body.open #nchat{top:50px}
     empty: '冇打字', fast: '慢啲啦，等一陣再講', muted: '你被舉報咗，暫時唔可以講嘢', network: '連唔到伺服器', timeout: '伺服器冇回應', origin: '呢個網頁唔准用呢個伺服器',
     auth: '請重新登入', no_server: '未設定伺服器（net2.js 嘅 SERVER_URL）', replaced: '你喺另一個分頁 / 另一部機入咗房，呢度斷開咗',
     config: '伺服器未設定好（TOKEN_SECRET）', bad_target: '揀唔到呢個人', crypto: '呢個瀏覽器唔支援加密（要 https）',
+    bad_response: '伺服器回覆格式唔啱，請重試',
   };
   const errText = (e) => ERR[e.code] || '出錯：' + e.code;
 
@@ -5588,10 +5589,14 @@ body.open #nchat{top:50px}
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
     try {
       const r = await fetch(SERVER + '/api/' + path, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal, credentials: 'omit' });
-      let j = null; try { j = await r.json(); } catch (e) {}
-      if (!r.ok || !j || j.err) { const code = (j && j.err) || 'http_' + r.status; throw Object.assign(new Error(code), { code, body: j }); }
+      let j = null; try { j = await r.json(); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+      if (!r.ok || !j || j.err) { const code = (j && j.err) || (r.ok ? 'bad_response' : 'http_' + r.status); throw Object.assign(new Error(code), { code, body: j }); }
       return j;
-    } catch (e) { if (!e.code) e.code = e.name === 'AbortError' ? 'timeout' : 'network'; throw e; }
+    } catch (e) {
+      if (typeof e.code === 'string') throw e;
+      const code = ctl.signal.aborted ? 'timeout' : 'network';
+      throw Object.assign(new Error(code), { code });
+    }
     finally { clearTimeout(timer); }
   }
   // 密碼喺瀏覽器做 PBKDF2-SHA256 100,000 次（salt = 用戶名），伺服器只收到結果（server/cf_realtime/src/auth.js 同一條式）
@@ -5666,7 +5671,7 @@ body.open #nchat{top:50px}
             const line = el('div', 'rm'), t = el('span', 't', unesc(r.name)), n = el('small', '', `${r.n}/${r.max}`), go = el('button', 'nbtn', '加入');
             go.disabled = r.n >= r.max; go.onclick = () => connect(r.id); line.append(t, n, go); list.append(line);
           }
-        } catch (e) { list.textContent = ''; er.textContent = errText(e); }
+        } catch (e) { list.textContent = ''; list.append(el('div', 'err', errText(e))); }
       };
       mk.onclick = async () => { try { const j = await api('create', { t: tok, name: inp.value }); connect(j.room.id); } catch (e) { er.textContent = errText(e); if (e.code === 'auth') showLogin(ERR.auth); } };
       rf.onclick = load; off.onclick = offline;
