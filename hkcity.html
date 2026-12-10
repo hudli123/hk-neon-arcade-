@@ -3336,9 +3336,9 @@ ${T ? '' : `<li>🚗 揸車：${k('W')} 油・${k('S')} 剎・${k('A')}${k('D')}
   }; })();
 window.showHelp = (m) => { $('hbody').innerHTML = HELP[m] || HELP.fly; $('helpbox').hidden = false; };
 $('tHelp').onclick = () => showHelp(cam.mode === 'walk' ? 'walk' : 'fly');
-{ const on = /[?&]online=1(&|$)/.test(location.search), nb = $('mNet');
+{ const on = /[?&]online=(1|cf)(&|$)/.test(location.search), nb = $('mNet');
   if (on) nb.textContent = '🔌 單機';
-  nb.onclick = () => { const u = new URL(location.href); if (on) u.searchParams.delete('online'); else u.searchParams.set('online', '1'); location.href = u.href; }; }
+  nb.onclick = () => { const u = new URL(location.href); if (on) u.searchParams.delete('online'); else u.searchParams.set('online', 'cf'); location.href = u.href; }; }
 $('hclose').onclick = () => { $('helpbox').hidden = true; };
 $('helpbox').addEventListener('pointerdown', (e) => e.stopPropagation());
 try { if (!localStorage.getItem('hkcity-help')) { showHelp('fly'); localStorage.setItem('hkcity-help', 1); } } catch (e) {}
