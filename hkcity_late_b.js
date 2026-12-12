@@ -6126,7 +6126,7 @@ body.open #nchat{top:50px}
   }
 
   // ---------- 對外（open.js 小地圖 / 玩家列表、breakables.js 補血、測試）----------
-  const { earn, defeat, showBoard, clearScores, flushScores } = hkcityLeaderboard(api, () => tok, () => hi && !leaving && room, modal, hideModal, el, errText);
+  const { earn, defeat, showBoard, clearScores, flushScores } = hkcityLeaderboard(api, () => tok, () => hi && room, modal, hideModal, el, errText);
   let mission = null;
   function setMission(next) { mission = next; if (NET.onMission) NET.onMission(next); }
   const NET = window.NET = {
@@ -6163,7 +6163,7 @@ function hkcityLeaderboard(api, token, currentRoom, modal, hideModal, el, errTex
 .lbtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.lbtabs .nbtn{height:32px;font-size:14px;padding:0 10px}.lbtabs .on{background:#ffd23f;color:#111}
 .lblist{max-height:52vh;overflow:auto;font-size:15px;line-height:1.8;margin-bottom:10px}.lblist div{display:flex;justify-content:space-between;gap:12px}.lblist .me{color:#ffd23f;border-top:1px solid #445;margin-top:4px;padding-top:4px}
 </style>`);
-  const eQueue = [], dQueue = new Map(); let sending = null;
+  const eQueue = [], dQueue = new Map(); let sending = null, draining = false;
   const earn = (src, v) => { if (token() && currentRoom() && eQueue.length < 60) eQueue.push([src, Math.round(v)]); };
   const defeat = (k) => { if (token() && currentRoom()) dQueue.set(k, (dQueue.get(k) || 0) + 1); };
   const clearScores = () => { eQueue.length = 0; dQueue.clear(); };
@@ -6173,13 +6173,16 @@ function hkcityLeaderboard(api, token, currentRoom, modal, hideModal, el, errTex
   }
   setInterval(() => {
     const t = token(), r = currentRoom();
-    if (sending || !t || !r || (!eQueue.length && !dQueue.size)) return;
+    if (draining || sending || !t || !r || (!eQueue.length && !dQueue.size)) return;
     sending = sendScores(t, r.id).finally(() => { sending = null; });
     return sending;
   }, 3000);
   async function flushScores(t, r) {
-    await sending;
-    while (eQueue.length || dQueue.size) await sendScores(t, r);
+    draining = true;
+    try {
+      await sending;
+      while (eQueue.length || dQueue.size) await sendScores(t, r);
+    } finally { draining = false; }
   }
   function showBoard(by = 'wealth', scope = 'week') {
     modal((b) => {

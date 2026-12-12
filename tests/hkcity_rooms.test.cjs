@@ -23,7 +23,7 @@ function roomsModal(responses, handleRequest, search = '?online=cf') {
   const window = { GAME: {}, THREE: {} };
   let fireTimeout, flushScores, socket;
   runInNewContext(client, {
-    window, THREE: window.THREE, scene: {}, location: { search },
+    window, THREE: window.THREE, get FREEFIGHT() { return window.FREEFIGHT; }, scene: {}, location: { search },
     document: {
       head: node(), body: node(), createElement: node,
       getElementById(id) { if (!ids.has(id)) ids.set(id, node()); return ids.get(id); },
@@ -108,15 +108,15 @@ test('Cloudflare networking does not start without online=cf', () => {
   assert.equal(roomsModal([], null, '?online=1').window.NET, undefined);
 });
 
-test('leaving a Cloudflare room drains queued scores before closing the socket', async () => {
+test('leaving a Cloudflare room drains queued scores and rewards received during the exit', async () => {
   const room = { id: 'hk', name: 'Hong Kong', n: 0, max: 16, lobby: true };
   const rooms = () => Response.json({ rooms: [room] });
   const requests = [];
-  let finishUpload;
+  const finishUpload = [];
   const h = roomsModal([rooms, rooms], (url, body) => {
     assert.match(url, /\/api\/score$/);
     requests.push(body);
-    if (requests.length === 1) return new Promise(resolve => { finishUpload = () => resolve(Response.json({})); });
+    if (requests.length <= 2) return new Promise(resolve => { finishUpload.push(() => resolve(Response.json({}))); });
     return Response.json({});
   });
   await settle();
@@ -131,9 +131,17 @@ test('leaving a Cloudflare room drains queued scores before closing the socket',
   await settle();
   assert.equal(socket.closed, undefined);
   assert.equal(requests.length, 1);
-  finishUpload();
+  finishUpload.shift()();
   await activeUpload;
+  await settle();
+  assert.equal(requests.length, 2);
+  h.window.FREEFIGHT = { pay: (v) => net.earn('gang', v) };
+  socket.onmessage({ data: JSON.stringify({ t: 'u', now: Date.now(), ev: [['$', 1, 75]] }) });
+  await h.flushScores();
+  assert.equal(requests.length, 2);
+  finishUpload.shift()();
   await leaving;
   assert.equal(socket.closed, true);
-  assert.deepEqual(requests.map(({ r, e, d }) => [r, e.length, d]), [['hk', 1, []], ['hk', 20, [['cop', 1]]], ['hk', 1, []]]);
+  assert.deepEqual(requests.map(({ r, e, d }) => [r, e.length, d]), [['hk', 1, []], ['hk', 20, [['cop', 1]]], ['hk', 2, [['cop', 1]]]]);
+  assert.deepEqual(requests[2].e, [['job', 25], ['gang', 75]]);
 });
