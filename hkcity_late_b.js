@@ -3475,7 +3475,7 @@ body.ff-fight.touch #omis{max-height:24px;line-height:24px;overflow:hidden}
     get api() { return A; }, F, alive, end,
     wanted(x, z, amt) { if (!OPEN.active) return; begin(); crime(x, z, amt); },   // v50：揸車撞 KO 途人（open.js）→ 開 session + 加 ★
     ko: () => { if (F.net && !F.on) begin(); knockedOut(); },
-    pay: (v) => { OPEN.addMoney(v); F.pay += v; F.kos++; payPop(v); if (A && A.SND.ctx) A.SND.pickup(); },
+    pay: (v) => { OPEN.addMoney(v, 'gang'); F.pay += v; F.kos++; payPop(v); if (A && A.SND.ctx) A.SND.pickup(); },
   };
 })();
 ;
@@ -5074,8 +5074,6 @@ body.open #nchat{top:50px}
 #nmodal .lnk{background:none;border:0;color:#9aa3c7;text-decoration:underline;font:12px inherit;font-family:inherit;cursor:pointer;padding:0}
 #nmenu{position:fixed;z-index:70;background:#141a2e;border:1px solid rgba(140,170,255,.5);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;box-shadow:0 6px 20px #000;pointer-events:auto}
 #nmenu .nbtn{height:34px;font-size:14px}
-.lbtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.lbtabs .nbtn{height:32px;font-size:14px;padding:0 10px}.lbtabs .on{background:#ffd23f;color:#111}
-.lblist{max-height:52vh;overflow:auto;font-size:15px;line-height:1.8;margin-bottom:10px}.lblist div{display:flex;justify-content:space-between;gap:12px}.lblist .me{color:#ffd23f;border-top:1px solid #445;margin-top:4px;padding-top:4px}
 </style>`);
   document.body.insertAdjacentHTML('beforeend', `<div id="nbar" hidden><div class="nb" id="nstat"><i id="ndot"></i><span id="ncount"></span><span class="unit">人</span></div>
 <button class="nb" id="nchatb">💬<span id="nbadge" hidden></span></button><button class="nb" id="nlbb" title="排行榜">🏆</button><button class="nb" id="nroomb">🚪</button></div>
@@ -5451,41 +5449,9 @@ body.open #nchat{top:50px}
 
   // ---------- 合作任務（第二期用）：伺服器記 KO、計時、判勝負 ----------
   function onEvent([id, kind, d]) {
-    const t = kind === 'mission_start' ? `🎯 ${d.by} 開始咗合作任務：${unesc(d.title)}（目標 ${d.target}）` : kind === 'mission_done' ? `✅ 合作任務完成！（${d.ko}/${d.target}）`
-      : kind === 'mission_fail' ? '⌛ 合作任務時間到' : kind === 'mission_abort' ? '✖ 合作任務取消咗' : '';
-    if (t) sysLine(t);
-    if (NET.onEvent) NET.onEvent(kind, d);
+    hkcityMissionEvent(NET, sysLine, unesc, kind, d);
   }
-  // ---------- v51 排行榜：賺錢 / 打低人先排隊，每 3 秒交一次；伺服器每樣都有上限，報大數都唔會收 ----------
-  const LBQ = { e: [], d: {} }; let lbBusy = false;
-  const earn = (src, v) => { if (tok && room && LBQ.e.length < 60) LBQ.e.push([src, Math.round(v)]); };
-  const defeat = (k) => { if (tok && room) LBQ.d[k] = (LBQ.d[k] || 0) + 1; };
-  setInterval(async () => {
-    if (lbBusy || !tok || !room || (!LBQ.e.length && !Object.keys(LBQ.d).length)) return;
-    const e = LBQ.e.splice(0, 20), d = Object.entries(LBQ.d).map(([k, n]) => [k, Math.min(20, n)]); LBQ.d = {};
-    lbBusy = true; try { await api('score', { t: tok, r: room.id, e, d }); } catch (err) {} finally { lbBusy = false; }
-  }, 3000);
-  function showBoard(by = 'wealth', scope = 'week') {
-    modal((b) => {
-      b.append(el('h3', null, '🏆 排行榜'));
-      const tabs = el('div', 'lbtabs');
-      for (const [k, t] of [['wealth', '💰 財富'], ['defeats', '⚔️ 討伐'], ['week', '本週'], ['all', '總榜']]) {
-        const isBy = k === 'wealth' || k === 'defeats', x = el('button', 'nbtn' + ((isBy ? by : scope) === k ? ' on' : ''), t);
-        x.onclick = () => (isBy ? showBoard(k, scope) : showBoard(by, k)); tabs.append(x);
-      }
-      const list = el('div', 'lblist', '載入中…'), close = el('button', 'nbtn', '關閉');
-      close.onclick = hideModal; b.append(tabs, list, close);
-      const fmt = (v) => (by === 'wealth' ? '$' + v.toLocaleString() : v + (by === 'defeats' ? ' 分' : ''));
-      api('top', tok ? { by, scope, t: tok } : { by, scope }).then((j) => {
-        list.textContent = '';
-        if (!j.rows.length) list.append(el('div', null, '暫時未有人上榜'));
-        j.rows.forEach(([n, v], i) => { const r = el('div'); r.append(el('span', null, `${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} ${n}`), el('span', null, fmt(v))); list.append(r); });
-        if (j.me) { const r = el('div', 'me'); r.append(el('span', null, `你：第 ${j.me[0]} 名`), el('span', null, fmt(j.me[1]))); list.append(r); }
-        else if (!tok) list.append(el('div', 'me', '登入網上版先會計你嘅分'));
-        if (by === 'defeats') list.append(el('div', null, '打低幫會 1 分・Boss 50 分（途人唔計）'));
-      }).catch((e) => { list.textContent = errText(e); });
-    });
-  }
+  const { earn, defeat, showBoard } = hkcityLeaderboard(api, () => tok, () => room, modal, hideModal, el, errText);
   const NET = window.NET = {
     earn, defeat, showBoard,
     get room() { return room; }, get me() { return me; }, get mission() { return mission; },
@@ -5503,6 +5469,7 @@ body.open #nchat{top:50px}
   showBar(false);
   if (!SERVER) showLogin(ERR.no_server); else if (tok) showRooms(); else showLogin();
 })();
+
 ;
 window.BOOT && BOOT(1.000)
 ;
@@ -5556,7 +5523,7 @@ body.open #nchat{top:50px}
 #nmenu .nbtn{height:34px;font-size:14px}
 </style>`);
   document.body.insertAdjacentHTML('beforeend', `<div id="nbar" hidden><div class="nb" id="nstat"><i id="ndot"></i><span id="ncount"></span><span class="unit">人</span></div>
-<button class="nb" id="nchatb">💬<span id="nbadge" hidden></span></button><button class="nb" id="nroomb">🚪</button></div>
+<button class="nb" id="nchatb">💬<span id="nbadge" hidden></span></button><button class="nb" id="nlbb" aria-label="排行榜" title="排行榜">🏆</button><button class="nb" id="nroomb">🚪</button></div>
 <div id="nticker"></div>
 <div id="nchat" hidden><div class="nh"><div><b id="nroomname"></b> <span id="nping" style="font-size:12px;cursor:default;color:#9aa3c7"></span></div><span id="nclose">✕</span></div>
 <div id="nwho"></div><div id="nlist"></div><form id="nform" autocomplete="off"><input id="ninp" maxlength="100" enterkeyhint="send" placeholder="講嘢… Say something"><button class="nbtn" id="nsend">送出</button></form></div>
@@ -5610,6 +5577,7 @@ body.open #nchat{top:50px}
   // ---------- 狀態 ----------
   const DELAY = 150;   // 其他玩家 / 警察畫返伺服器時間 150 ms 之前（伺服器 10 Hz 一格 + 網絡抖動）
   let tok = null, me = 0, myName = '', room = null, want = null, ws = null, hi = false, retry = 0, retryT = 0, rtt = 0, pingT = 0, lastPingT = 0;
+  let leaving = false;
   let clockOff = null, lastSent = null, lastSentT = 0, civN = 0, civX = 0, civZ = 0, healGrace = 0, heroSent = '', heroT = 0, pendingChat = '', netOn = false;
   const remotes = new Map(), names = new Map(), muted = new Set(), shown = new Set(), W = new Map(), E = new Map(), slotE = [], SNAPS = new Map();
   const CNT = { sent: 0, recv: 0, bytesIn: 0, since: performance.now() };
@@ -5707,7 +5675,7 @@ body.open #nchat{top:50px}
   function onClose(code) {
     if (!want) return;
     const fatal = { 4001: 'auth', 4003: 'full', 4004: 'no_room', 4005: 'banned', 4009: 'replaced', 4011: 'config' }[code];
-    if (!fatal) { retryLater(); return; }
+    if (!fatal) { if (!leaving) retryLater(); return; }
     const wasIn = !!room; leaveLocal();
     if (fatal === 'auth') { tok = null; save(); showLogin(ERR.auth); return; }
     if (wasIn && fatal === 'replaced') sysLine(ERR.replaced, true);
@@ -5717,9 +5685,20 @@ body.open #nchat{top:50px}
     want = null; clearTimeout(retryT); hi = false;
     if (ws) { const o = ws; ws = null; try { o.close(1000); } catch (e) {} }
     room = null; clearRemotes(); clearEnemies(); W.clear(); names.clear(); netHook(false); barOffline();
+    clearScores(); if (mission) { mission = null; if (NET.onMission) NET.onMission(null); }
   }
-  function leave() { leaveLocal(); showRooms(); }
+  async function leave() {
+    if (leaving) return;
+    const departing = room;
+    leaving = true;
+    try { if (hi && tok) await flushScores(tok, departing.id); }
+    finally {
+      leaving = false;
+      if (room === departing) { leaveLocal(); showRooms(); }
+    }
+  }
   $('nroomb').onclick = () => (room ? leave() : tok ? showRooms() : showLogin());
+  $('nlbb').onclick = () => showBoard();
   $('nchatb').onclick = () => openChat(!chatOpen);
   $('nclose').onclick = () => openChat(false);
   $('nstat').onclick = () => openChat(!chatOpen);
@@ -5732,6 +5711,10 @@ body.open #nchat{top:50px}
     else if (m.t === 'm') addMsg(m.m);
     else if (m.t === 'ro') roster(m.n);
     else if (m.t === 'hi') onHi(m);
+    else if (m.t === 'mission' && hi) {
+      setMission(m.ms);
+      if (m.event) hkcityMissionEvent(NET, sysLine, unesc, ...m.event);
+    }
     else if (m.t === 'err') {
       if (m.c) { sysLine(errText(m), true); if ((m.code === 'fast') && pendingChat && !$('ninp').value) $('ninp').value = pendingChat; }
       else if (m.r) sysLine(errText(m), true);
@@ -5742,6 +5725,7 @@ body.open #nchat{top:50px}
     const fresh = !room || room.id !== m.room.id;
     room = m.room; me = m.me; hi = true; retry = 0; clockOff = null; lastSent = null;
     if (fresh) {
+      clearScores();
       clearRemotes(); clearEnemies(); W.clear(); shown.clear(); $('nlist').textContent = ''; $('nroomname').textContent = unesc(room.name);
       hideModal(); showBar(true); $('nstat').hidden = false; $('nchatb').hidden = false; $('nroomb').textContent = '🚪';
       sysLine(`入咗「${unesc(room.name)}」（即時版）。撳右上「開放世界」同其他人一齊行街；打途人會有警察追，房入面個個都見到同一班警察；💬 = 聊天`);
@@ -5751,6 +5735,7 @@ body.open #nchat{top:50px}
     onClock(m.now);
     for (const s of m.ps) pushState(s, m.now);
     setEnemies(m.e || [], m.now); setWanted(m.w || []);
+    setMission(m.ms || null);
     for (const pid of muted) if (!m.muted.includes(pid)) send([4, pid, true]);   // 靜音名單跟人唔跟房
     netHook(true); status('ok'); ping();
   }
@@ -5843,7 +5828,9 @@ body.open #nchat{top:50px}
     if (k === 'a') { if (a1 !== me) remoteAct(a1, a2); }
     else if (k === 'h') { const e = E.get(a1); if (e && a2 !== me) hitFx(e, a4 / 100, a5 / 100); }
     else if (k === 'k') { const e = E.get(a1), A = api0(); if (e) { if (puppetOurs() && e.slot >= 0 && slotE[e.slot] === e && A.S.alive[e.slot]) A.puppetKill(e.slot, a4 / 100, a5 / 100); else if (!puppetOurs()) releaseAll(); release(e); E.delete(e.id); } }
-    else if (k === '$') { if (a1 === me && window.FREEFIGHT && FREEFIGHT.pay) FREEFIGHT.pay(a2); }
+    else if (k === '$') {
+      if (a1 === me) { NET.defeat('cop'); if (window.FREEFIGHT && FREEFIGHT.pay) FREEFIGHT.pay(a2); }
+    }
     else if (k === 'hu') {
       if (a1 !== me) { remoteAct(a1, 'hu'); return; }
       const A = api0(), e = E.get(a3), s = e && lastB(e.buf), O = window.OPEN && OPEN.hero;
@@ -6139,14 +6126,17 @@ body.open #nchat{top:50px}
   }
 
   // ---------- 對外（open.js 小地圖 / 玩家列表、breakables.js 補血、測試）----------
+  const { earn, defeat, showBoard, clearScores, flushScores } = hkcityLeaderboard(api, () => tok, () => hi && room, modal, hideModal, el, errText);
+  let mission = null;
+  function setMission(next) { mission = next; if (NET.onMission) NET.onMission(next); }
   const NET = window.NET = {
-    get room() { return room; }, get me() { return me; }, get mission() { return null; }, cf: true,
+    get room() { return room; }, get me() { return me; }, get mission() { return mission; }, cf: true,
     players: () => [...names].map(([pid, name]) => ({ pid, name, hero: heroOf(pid) })),
     positions: () => [...remotes.values()].filter((R) => R.buf.length && names.has(R.pid)).map((R) => { const b = R.buf[R.buf.length - 1];
       return { pid: R.pid, name: unesc(names.get(R.pid)), x: b.x, z: b.z, hidden: b.a === 2, col: COLS[R.pid % COLS.length] }; }),
     heal: (v) => { if (hi && v > 0) { healGrace = performance.now() + 600; send([7, Math.max(1, Math.min(80, Math.round(v)))]); } },
-    earn: () => {}, defeat: () => {}, showBoard: () => {},
-    sendEvent: () => Promise.reject(Object.assign(new Error('not_supported'), { code: 'not_supported' })),   // 合作任務：暫時只有 PA 版（net.js）有
+    earn, defeat, showBoard,
+    sendEvent: (type, data) => api('event', { ...data, t: tok, r: hi && room ? room.id : null, type }),
     onEvent: null, onMission: null,
     snap: (now) => (now === undefined ? [...SNAPS.keys()] : SNAPS.get(now) || null),   // 測試：伺服器警察 snapshot（同一個 now = 同一個 broadcast）
     drop: () => { if (ws) ws.close(4000, 'test drop'); },   // 測試：模擬斷線（會自動重連）
@@ -6160,3 +6150,61 @@ body.open #nchat{top:50px}
   showBar(false);
   if (!SERVER) showLogin(ERR.no_server); else if (tok) showRooms(); else showLogin();
 })();
+
+function hkcityMissionEvent(net, sysLine, unesc, kind, d) {
+  const t = kind === 'mission_start' ? `🎯 ${d.by} 開始咗合作任務：${unesc(d.title)}（目標 ${d.target}）` : kind === 'mission_done' ? `✅ 合作任務完成！（${d.ko}/${d.target}）`
+    : kind === 'mission_fail' ? '⌛ 合作任務時間到' : kind === 'mission_abort' ? '✖ 合作任務取消咗' : '';
+  if (t) sysLine(t);
+  if (net.onEvent) net.onEvent(kind, d);
+}
+
+function hkcityLeaderboard(api, token, currentRoom, modal, hideModal, el, errText) {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.lbtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.lbtabs .nbtn{height:32px;font-size:14px;padding:0 10px}.lbtabs .on{background:#ffd23f;color:#111}
+.lblist{max-height:52vh;overflow:auto;font-size:15px;line-height:1.8;margin-bottom:10px}.lblist div{display:flex;justify-content:space-between;gap:12px}.lblist .me{color:#ffd23f;border-top:1px solid #445;margin-top:4px;padding-top:4px}
+</style>`);
+  const eQueue = [], dQueue = new Map(); let sending = null, draining = false;
+  const earn = (src, v) => { if (token() && currentRoom() && eQueue.length < 60) eQueue.push([src, Math.round(v)]); };
+  const defeat = (k) => { if (token() && currentRoom()) dQueue.set(k, (dQueue.get(k) || 0) + 1); };
+  const clearScores = () => { eQueue.length = 0; dQueue.clear(); };
+  async function sendScores(t, r) {
+    const e = eQueue.splice(0, 20), d = [...dQueue].map(([k, n]) => [k, Math.min(20, n)]); dQueue.clear();
+    try { await api('score', { t, r, e, d }); } catch (err) {}
+  }
+  setInterval(() => {
+    const t = token(), r = currentRoom();
+    if (draining || sending || !t || !r || (!eQueue.length && !dQueue.size)) return;
+    sending = sendScores(t, r.id).finally(() => { sending = null; });
+    return sending;
+  }, 3000);
+  async function flushScores(t, r) {
+    draining = true;
+    try {
+      await sending;
+      while (eQueue.length || dQueue.size) await sendScores(t, r);
+    } finally { draining = false; }
+  }
+  function showBoard(by = 'wealth', scope = 'week') {
+    modal((b) => {
+      b.append(el('h3', null, '🏆 排行榜'));
+      const tabs = el('div', 'lbtabs');
+      for (const [k, t] of [['wealth', '💰 財富'], ['defeats', '⚔️ 討伐'], ['week', '本週'], ['all', '總榜']]) {
+        const isBy = k === 'wealth' || k === 'defeats', x = el('button', 'nbtn' + ((isBy ? by : scope) === k ? ' on' : ''), t);
+        x.onclick = () => (isBy ? showBoard(k, scope) : showBoard(by, k)); tabs.append(x);
+      }
+      const list = el('div', 'lblist', '載入中…'), close = el('button', 'nbtn', '關閉');
+      close.onclick = hideModal; b.append(tabs, list, close);
+      const fmt = (v) => (by === 'wealth' ? '$' + v.toLocaleString() : v + (by === 'defeats' ? ' 分' : ''));
+      const t = token();
+      api('top', t ? { by, scope, t } : { by, scope }).then((j) => {
+        list.textContent = '';
+        if (!j.rows.length) list.append(el('div', null, '暫時未有人上榜'));
+        j.rows.forEach(([n, v], i) => { const r = el('div'); r.append(el('span', null, `${['🥇', '🥈', '🥉'][i] || i + 1 + '.'} ${n}`), el('span', null, fmt(v))); list.append(r); });
+        if (j.me) { const r = el('div', 'me'); r.append(el('span', null, `你：第 ${j.me[0]} 名`), el('span', null, fmt(j.me[1]))); list.append(r); }
+        else if (!token()) list.append(el('div', 'me', '登入網上版先會計你嘅分'));
+        if (by === 'defeats') list.append(el('div', null, '打低幫會 1 分・Boss 50 分（途人唔計）'));
+      }).catch((e) => { list.textContent = errText(e); });
+    });
+  }
+  return { earn, defeat, showBoard, clearScores, flushScores };
+}
