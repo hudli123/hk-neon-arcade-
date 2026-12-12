@@ -5577,6 +5577,7 @@ body.open #nchat{top:50px}
   // ---------- 狀態 ----------
   const DELAY = 150;   // 其他玩家 / 警察畫返伺服器時間 150 ms 之前（伺服器 10 Hz 一格 + 網絡抖動）
   let tok = null, me = 0, myName = '', room = null, want = null, ws = null, hi = false, retry = 0, retryT = 0, rtt = 0, pingT = 0, lastPingT = 0;
+  let leaving = false;
   let clockOff = null, lastSent = null, lastSentT = 0, civN = 0, civX = 0, civZ = 0, healGrace = 0, heroSent = '', heroT = 0, pendingChat = '', netOn = false;
   const remotes = new Map(), names = new Map(), muted = new Set(), shown = new Set(), W = new Map(), E = new Map(), slotE = [], SNAPS = new Map();
   const CNT = { sent: 0, recv: 0, bytesIn: 0, since: performance.now() };
@@ -5674,7 +5675,7 @@ body.open #nchat{top:50px}
   function onClose(code) {
     if (!want) return;
     const fatal = { 4001: 'auth', 4003: 'full', 4004: 'no_room', 4005: 'banned', 4009: 'replaced', 4011: 'config' }[code];
-    if (!fatal) { retryLater(); return; }
+    if (!fatal) { if (!leaving) retryLater(); return; }
     const wasIn = !!room; leaveLocal();
     if (fatal === 'auth') { tok = null; save(); showLogin(ERR.auth); return; }
     if (wasIn && fatal === 'replaced') sysLine(ERR.replaced, true);
@@ -5686,7 +5687,16 @@ body.open #nchat{top:50px}
     room = null; clearRemotes(); clearEnemies(); W.clear(); names.clear(); netHook(false); barOffline();
     clearScores(); if (mission) { mission = null; if (NET.onMission) NET.onMission(null); }
   }
-  function leave() { leaveLocal(); showRooms(); }
+  async function leave() {
+    if (leaving) return;
+    const departing = room;
+    leaving = true;
+    try { if (hi && tok) await flushScores(tok, departing.id); }
+    finally {
+      leaving = false;
+      if (room === departing) { leaveLocal(); showRooms(); }
+    }
+  }
   $('nroomb').onclick = () => (room ? leave() : tok ? showRooms() : showLogin());
   $('nlbb').onclick = () => showBoard();
   $('nchatb').onclick = () => openChat(!chatOpen);
@@ -6116,7 +6126,7 @@ body.open #nchat{top:50px}
   }
 
   // ---------- 對外（open.js 小地圖 / 玩家列表、breakables.js 補血、測試）----------
-  const { earn, defeat, showBoard, clearScores } = hkcityLeaderboard(api, () => tok, () => hi && room, modal, hideModal, el, errText);
+  const { earn, defeat, showBoard, clearScores, flushScores } = hkcityLeaderboard(api, () => tok, () => hi && !leaving && room, modal, hideModal, el, errText);
   let mission = null;
   function setMission(next) { mission = next; if (NET.onMission) NET.onMission(next); }
   const NET = window.NET = {
@@ -6153,16 +6163,24 @@ function hkcityLeaderboard(api, token, currentRoom, modal, hideModal, el, errTex
 .lbtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.lbtabs .nbtn{height:32px;font-size:14px;padding:0 10px}.lbtabs .on{background:#ffd23f;color:#111}
 .lblist{max-height:52vh;overflow:auto;font-size:15px;line-height:1.8;margin-bottom:10px}.lblist div{display:flex;justify-content:space-between;gap:12px}.lblist .me{color:#ffd23f;border-top:1px solid #445;margin-top:4px;padding-top:4px}
 </style>`);
-  const eQueue = [], dQueue = new Map(); let busy = false;
+  const eQueue = [], dQueue = new Map(); let sending = null;
   const earn = (src, v) => { if (token() && currentRoom() && eQueue.length < 60) eQueue.push([src, Math.round(v)]); };
   const defeat = (k) => { if (token() && currentRoom()) dQueue.set(k, (dQueue.get(k) || 0) + 1); };
   const clearScores = () => { eQueue.length = 0; dQueue.clear(); };
-  setInterval(async () => {
-    const t = token(), r = currentRoom();
-    if (busy || !t || !r || (!eQueue.length && !dQueue.size)) return;
+  async function sendScores(t, r) {
     const e = eQueue.splice(0, 20), d = [...dQueue].map(([k, n]) => [k, Math.min(20, n)]); dQueue.clear();
-    busy = true; try { await api('score', { t, r: r.id, e, d }); } catch (err) {} finally { busy = false; }
+    try { await api('score', { t, r, e, d }); } catch (err) {}
+  }
+  setInterval(() => {
+    const t = token(), r = currentRoom();
+    if (sending || !t || !r || (!eQueue.length && !dQueue.size)) return;
+    sending = sendScores(t, r.id).finally(() => { sending = null; });
+    return sending;
   }, 3000);
+  async function flushScores(t, r) {
+    await sending;
+    while (eQueue.length || dQueue.size) await sendScores(t, r);
+  }
   function showBoard(by = 'wealth', scope = 'week') {
     modal((b) => {
       b.append(el('h3', null, '🏆 排行榜'));
@@ -6185,5 +6203,5 @@ function hkcityLeaderboard(api, token, currentRoom, modal, hideModal, el, errTex
       }).catch((e) => { list.textContent = errText(e); });
     });
   }
-  return { earn, defeat, showBoard, clearScores };
+  return { earn, defeat, showBoard, clearScores, flushScores };
 }

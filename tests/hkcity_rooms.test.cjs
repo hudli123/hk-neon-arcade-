@@ -32,7 +32,7 @@ function roomsModal(responses, handleRequest, search = '?online=cf') {
     addEventListener() {}, performance, AbortController, SyntaxError, innerHeight: 800,
     localStorage: { getItem: () => '{"t":"test-token","n":"Guest"}' },
     setTimeout(fn) { fireTimeout = fn; }, clearTimeout() {}, setInterval(fn, ms) { if (ms === 3000) flushScores = fn; },
-    WebSocket: class { constructor(url) { this.url = url; socket = this; } send() {} close() {} },
+    WebSocket: class { constructor(url) { this.url = url; socket = this; } send() {} close() { this.closed = true; } },
     fetch(url, options) {
       if (!url.endsWith('/api/rooms') && handleRequest) return handleRequest(url, JSON.parse(options.body));
       assert.match(url, /\/api\/rooms$/);
@@ -106,4 +106,34 @@ test('Cloudflare leaderboard and co-op use the Cloudflare session and room', asy
 test('Cloudflare networking does not start without online=cf', () => {
   assert.equal(roomsModal([], null, '').window.NET, undefined);
   assert.equal(roomsModal([], null, '?online=1').window.NET, undefined);
+});
+
+test('leaving a Cloudflare room drains queued scores before closing the socket', async () => {
+  const room = { id: 'hk', name: 'Hong Kong', n: 0, max: 16, lobby: true };
+  const rooms = () => Response.json({ rooms: [room] });
+  const requests = [];
+  let finishUpload;
+  const h = roomsModal([rooms, rooms], (url, body) => {
+    assert.match(url, /\/api\/score$/);
+    requests.push(body);
+    if (requests.length === 1) return new Promise(resolve => { finishUpload = () => resolve(Response.json({})); });
+    return Response.json({});
+  });
+  await settle();
+  h.box.children.flatMap(n => n.children).flatMap(n => n.children).find(n => n.textContent === '加入').onclick();
+  const net = h.window.NET, socket = h.socket();
+  socket.onmessage({ data: JSON.stringify({ t: 'hi', room, me: 1, roster: [], chat: [], ps: [], muted: [], now: Date.now() }) });
+  net.earn('gang', 25);
+  const activeUpload = h.flushScores();
+  for (let i = 0; i < 21; i++) net.earn('job', 25);
+  net.defeat('cop');
+  const leaving = h.ids.get('nroomb').onclick();
+  await settle();
+  assert.equal(socket.closed, undefined);
+  assert.equal(requests.length, 1);
+  finishUpload();
+  await activeUpload;
+  await leaving;
+  assert.equal(socket.closed, true);
+  assert.deepEqual(requests.map(({ r, e, d }) => [r, e.length, d]), [['hk', 1, []], ['hk', 20, [['cop', 1]]], ['hk', 1, []]]);
 });
